@@ -146,10 +146,19 @@ local function queueFlush()
   end)
 end
 
+-- Forever reports locks on the main bank as bag -2 (Enum.BagIndex
+-- "Characterbanktab"), not as its tab ID, so a bag neither model owns
+-- rescans the whole bank while it's open (about 2 ms). The keyring (-1)
+-- isn't in either window yet.
 local function markDirty(bag)
   if type(bag) ~= "number" then return end
-  NB.bags:MarkDirty(bag)
-  NB.bank:MarkDirty(bag)
+  if NB.bags:Owns(bag) then
+    NB.bags:MarkDirty(bag)
+  elseif NB.bank:Owns(bag) then
+    NB.bank:MarkDirty(bag)
+  elseif NB.bank.available and not API.IsKeyring(bag) then
+    NB.bank:MarkAllDirty()
+  end
 end
 
 ---------------------------------------------------------------------------

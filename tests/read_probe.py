@@ -28,7 +28,7 @@ def find_sv():
 def py(v):
     if hasattr(v, "items"):
         d = {k: py(x) for k, x in v.items()}
-        if d and sorted(d, key=str) == list(range(1, len(d) + 1)):
+        if d and all(isinstance(k, int) for k in d) and sorted(d) == list(range(1, len(d) + 1)):
             return [d[k] for k in sorted(d)]
         return d
     return v

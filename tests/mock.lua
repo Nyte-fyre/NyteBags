@@ -290,12 +290,12 @@ end
 _G.NUM_BAG_SLOTS = 4
 _G.NUM_REAGENTBAG_SLOTS = 1
 _G.Enum = {
-  BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, Keyring = -2,
+  BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, Keyring = -1, Characterbanktab = -2,
     CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8,
     AccountBankTab_1 = 12, AccountBankTab_2 = 13 },
   PlayerInteractionType = { Banker = 8, Merchant = 5, MailInfo = 17 },
 }
-M.sizes = { [0] = 16, [1] = 10, [2] = 10, [3] = 0, [4] = 10, [5] = 12, [-2] = 8, [6] = 98, [7] = 98, [8] = 0 }
+M.sizes = { [0] = 16, [1] = 10, [2] = 10, [3] = 0, [4] = 10, [5] = 12, [-1] = 8, [6] = 98, [7] = 98, [8] = 0 }
 M.atBank = false
 local BANK = { [6] = true, [7] = true, [8] = true, [12] = true, [13] = true }
 
@@ -318,7 +318,7 @@ M.link = link
 -- contents["bag:slot"] = { id, count, locked }
 M.contents = {
   ["0:1"] = { 6948, 1 }, ["0:2"] = { 2589, 20 }, ["0:5"] = { 4865, 3 }, ["1:1"] = { 19019, 1 },
-  ["2:4"] = { 5179, 1 }, ["5:1"] = { 2318, 12 }, ["0:16"] = { 5523, 1 }, ["-2:1"] = { 6948, 1 },
+  ["2:4"] = { 5179, 1 }, ["5:1"] = { 2318, 12 }, ["0:16"] = { 5523, 1 }, ["-1:1"] = { 6948, 1 },
   ["6:1"] = { 2589, 200 }, ["7:3"] = { 2318, 40 },
 }
 local function readable(bag) return not BANK[bag] or M.atBank end

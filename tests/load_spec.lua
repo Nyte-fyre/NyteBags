@@ -31,7 +31,7 @@ local API = ns.API
 check(table.concat(API.PlayerBags(), ",") == "0,1,2,3,4,5", "player bags 0-4 plus reagent bag")
 check(table.concat(API.BankBags(), ",") == "6,7,8", "character bank tabs")
 check(table.concat(API.AccountBankBags(), ",") == "12,13", "account tabs listed separately")
-check(API.KEYRING == -2 and API.LEGACY_BANK == nil, "keyring from the enum, no legacy bank")
+check(API.KEYRING == -1 and API.LEGACY_BANK == nil, "keyring from the enum, no legacy bank")
 
 M.fire("ADDON_LOADED", "NyteBags")
 M.fire("PLAYER_LOGIN")
@@ -58,7 +58,7 @@ check(bags.order[1] == "0:1" and bags.order[17] == "1:1" and bags.order[#bags.or
 local used, total = bags:Counts()
 check(used == 7 and total == 58, "counts: " .. used .. "/" .. total)
 check(bags.slots["0:2"].count == 20 and bags.slots["0:2"].link:find("Linen", 1, true), "slot record read")
-check(bags.slots["-2:1"] == nil, "keyring isn't in the bag model")
+check(bags.slots["-1:1"] == nil, "keyring isn't in the bag model")
 check(M.requested and M.requested[5179], "uncached item requested")
 local session = ns.session
 check(session.dumps[1].label == "login" and #session.dumps[1].items == 7, "login dump logged")
@@ -115,6 +115,14 @@ M.setSlot(6, 2, { 2318, 5 })
 M.fire("BAG_UPDATE", 6) M.fire("BAG_UPDATE_DELAYED")
 check(ns.bank.slots["6:2"] and ns.bank.slots["6:2"].count == 5, "bank tab update diffed")
 check(bags.slots["6:2"] == nil, "bank update doesn't touch the bag model")
+-- Forever reports main-bank locks as bag -2 (seen in game 2026-11-30)
+M.contents["6:1"][3] = true
+M.fire("ITEM_LOCK_CHANGED", -2, 1)
+M.runTimers()
+check(ns.bank.slots["6:1"].locked == true, "main-bank lock reported as bag -2 reaches the bank model")
+M.contents["0:1"][3] = false
+M.fire("ITEM_LOCK_CHANGED", -1, 1) -- keyring: ignored, no error
+M.runTimers()
 M.fire("BANKFRAME_CLOSED")
 M.atBank = false
 check(ns.bank.available == false and ns.bank.slots["6:1"], "bank closed, last contents kept")
@@ -126,7 +134,7 @@ check(printedContains("[Thunderfury]") and printedContains("ilvl 80"), "dump pri
 check(printedContains("quest 123 active"), "dump marks quest items")
 check(printedContains("junk"), "dump marks junk")
 check(printedContains("bags: 7/66 slots used"), "dump prints bag totals")
-check(printedContains("keyring (-2)"), "dump prints keyring")
+check(printedContains("keyring (-1)"), "dump prints keyring")
 check(printedContains("bank (last seen): 3/196"), "dump prints the last-seen bank")
 M.printed = {}
 SlashCmdList.NYTEBAGS("dump bank")

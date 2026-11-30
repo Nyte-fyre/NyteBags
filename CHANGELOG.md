@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-11-30)
+After the first in-game run (no errors; bag IDs, bank tabs, item level, quest flags and keyring all read correctly).
+- Locking an item in the main bank now updates the bank: the client reports those locks as bag -2, not as the bank's own tab.
+
 ## 0.1.0 (2026-11-30)
 Milestone 1: compat layer and item model. No window yet.
 - `API.lua`: one place for every bag and bank call. Finds the bag IDs from the client (backpack, four bags, reagent bag, keyring, character bank tabs, account bank tabs) and reads slots, quest info, item level, cooldowns and new-item flags without calling versioned APIs anywhere else.
