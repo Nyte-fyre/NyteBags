@@ -1,0 +1,483 @@
+-- Core.lua: start-up, events, the session log and the /nytebags command.
+-- NyteCore is embedded (Libs\NyteCore) and only exists after PLAYER_LOGIN,
+-- so the event frame below does nothing until NyteCoreReady has run.
+--
+-- Session log (NyteBagsProbeDB, read on disk with tests/read_probe.py):
+--   * the API.Detect report (functions, frames, templates, events, bag IDs)
+--   * every bag/bank event: count in and out of combat, first argument kinds
+--   * every call of Blizzard's bag open/close functions (what B, the bag bar,
+--     vendors, the mailbox and the bank actually call; Milestone 2 hooks them)
+--   * a dump of the bags at login and on /nytebags dump, and of the bank
+--     each time it opens
+--   * scan timings and errors
+-- Only plain values are stored, never a secret.
+local addonName, NB = ...
+local API, Inv = NB.API, NB.Inventory
+
+NB.NAME = "Nyte Bags"
+NB.MIN_NYTECORE_API = 1
+do
+  local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+  local ok, v = pcall(getMeta or function() end, addonName, "Version")
+  NB.VERSION = (ok and type(v) == "string" and v) or "dev"
+end
+
+-- Settings arrive with the window (Milestone 2+); the db exists from the
+-- first version so profiles and the per-character backup work.
+local DEFAULTS = {}
+
+local GREEN, RED, GRAY, GOLD = "|cff9be070", "|cffff6060", "|cff888888", "|cffffd060"
+
+local function chat(msg)
+  print("|cff8a7dffNyte Bags|r: " .. msg)
+end
+NB.Print = chat
+
+---------------------------------------------------------------------------
+-- Session log
+---------------------------------------------------------------------------
+local MAX_SESSIONS, MAX_ERRORS, MAX_DUMPS, MAX_HOOK_LOG = 6, 50, 12, 120
+local session
+
+local function now() return (GetTime and GetTime()) or 0 end
+local function inCombat() return InCombatLockdown and InCombatLockdown() and true or false end
+
+function NB.ReportError(where, err)
+  local msg = tostring(where) .. ": " .. string.sub(tostring(err), 1, 200)
+  if session and #session.errors < MAX_ERRORS then session.errors[#session.errors + 1] = msg end
+  if NB.NC and NB.NC.Error then pcall(NB.NC.Error, NB.NC, "NyteBags " .. tostring(where), err) end
+end
+
+local function kind(v)
+  if v == nil then return "nil" end
+  if API.IsSecret(v) then return "secret" end
+  return type(v)
+end
+
+local function startSession()
+  NyteBagsProbeDB = type(NyteBagsProbeDB) == "table" and NyteBagsProbeDB or {}
+  local db = NyteBagsProbeDB
+  db.sessions = type(db.sessions) == "table" and db.sessions or {}
+  session = {
+    started = (date and date("%Y-%m-%d %H:%M")) or "?",
+    version = NB.VERSION,
+    t0 = now(),
+    events = {},
+    hooks = {},
+    hookLog = {},
+    dumps = {},
+    scans = {},
+    errors = {},
+  }
+  table.insert(db.sessions, session)
+  while #db.sessions > MAX_SESSIONS do table.remove(db.sessions, 1) end
+  NB.session = session
+end
+
+local function logEvent(event, ...)
+  if not session then return end
+  local e = session.events[event]
+  if not e then
+    e = { ooc = 0, combat = 0, args = {} }
+    session.events[event] = e
+  end
+  if inCombat() then e.combat = e.combat + 1 else e.ooc = e.ooc + 1 end
+  if #e.args < 6 then
+    local a1, a2 = ...
+    local sig = kind(a1) .. "," .. kind(a2)
+    if type(a1) == "number" or type(a1) == "string" then sig = sig .. " (" .. tostring(a1) .. ")" end
+    local known = false
+    for _, s in ipairs(e.args) do if s == sig then known = true break end end
+    if not known then e.args[#e.args + 1] = sig end
+  end
+end
+
+-- Logs a timing sample per model (count, max, total ms).
+local function logScan(label, ms, changed)
+  if not session then return end
+  local s = session.scans[label]
+  if not s then
+    s = { n = 0, maxMs = 0, totalMs = 0, maxChanged = 0 }
+    session.scans[label] = s
+  end
+  s.n = s.n + 1
+  s.totalMs = s.totalMs + ms
+  if ms > s.maxMs then s.maxMs = ms end
+  if changed > s.maxChanged then s.maxChanged = changed end
+end
+
+---------------------------------------------------------------------------
+-- Models
+---------------------------------------------------------------------------
+NB.bags = Inv.New("bags", API.PlayerBags)
+NB.bank = Inv.New("bank", API.BankBags)
+NB.bank.available = false
+
+local function timed(label, f)
+  local t = debugprofilestop and debugprofilestop() or 0
+  local changed = f()
+  local ms = (debugprofilestop and debugprofilestop() or 0) - t
+  logScan(label, ms, changed and #changed or 0)
+  return changed
+end
+
+local function scanBags()
+  return timed("bags:full", function() return (NB.bags:ScanAll()) end)
+end
+
+local function scanBank()
+  return timed("bank:full", function() return (NB.bank:ScanAll()) end)
+end
+
+local function flushAll()
+  if NB.bags:HasDirty() then timed("bags:diff", function() return (NB.bags:Flush()) end) end
+  if NB.bank.available and NB.bank:HasDirty() then timed("bank:diff", function() return (NB.bank:Flush()) end) end
+end
+
+-- ITEM_LOCK_CHANGED and a few others arrive without BAG_UPDATE_DELAYED, so
+-- they flush on the next frame instead (several in one frame flush once).
+local flushQueued = false
+local function queueFlush()
+  if flushQueued then return end
+  flushQueued = true
+  C_Timer.After(0, function()
+    flushQueued = false
+    flushAll()
+  end)
+end
+
+local function markDirty(bag)
+  if type(bag) ~= "number" then return end
+  NB.bags:MarkDirty(bag)
+  NB.bank:MarkDirty(bag)
+end
+
+---------------------------------------------------------------------------
+-- Dumps (chat and session log)
+---------------------------------------------------------------------------
+local function bagLabel(bag)
+  if API.IsKeyring(bag) then return "keyring" end
+  if API.IsReagentBag(bag) then return "reagent bag" end
+  if bag == API.BACKPACK then return "backpack" end
+  return API.BagName(bag) or ("bag " .. bag)
+end
+
+-- One line per item: plain text for the log, link text for chat.
+local function describe(rec, forChat)
+  local d = Inv.Details(rec)
+  local parts = { rec.bag .. ":" .. rec.slot }
+  if forChat then
+    parts[#parts + 1] = rec.link or ("item:" .. tostring(rec.itemID))
+  else
+    parts[#parts + 1] = "id=" .. tostring(rec.itemID)
+    parts[#parts + 1] = d and d.name or "(loading)"
+  end
+  if (rec.count or 1) > 1 then parts[#parts + 1] = "x" .. rec.count end
+  parts[#parts + 1] = "q" .. tostring(rec.quality)
+  local ilvl, src = API.ItemLevel(rec.bag, rec.slot, rec.link)
+  if d and (d.classID == 2 or d.classID == 4) and ilvl then
+    parts[#parts + 1] = "ilvl " .. ilvl .. (forChat and "" or ("(" .. src .. ")"))
+  end
+  if d and not forChat then
+    parts[#parts + 1] = "c" .. tostring(d.classID) .. "." .. tostring(d.subclassID)
+    if d.sellPrice and d.sellPrice > 0 then parts[#parts + 1] = "sell " .. d.sellPrice end
+  end
+  local q = API.QuestInfo(rec.bag, rec.slot)
+  if q and (q.isQuestItem or q.questID) then
+    parts[#parts + 1] = "quest" .. (q.questID and (" " .. q.questID) or "") .. (q.isActive and " active" or "")
+  end
+  if rec.quality == 0 and not rec.noValue then parts[#parts + 1] = "junk" end
+  if rec.locked then parts[#parts + 1] = "locked" end
+  if rec.bound then parts[#parts + 1] = "bound" end
+  if API.IsNewItem(rec.bag, rec.slot) then parts[#parts + 1] = "new" end
+  if rec.secrets > 0 then parts[#parts + 1] = "secrets=" .. rec.secrets end
+  return table.concat(parts, " ")
+end
+
+-- Writes a model into the session log (and to chat when toChat).
+local function dumpModel(m, label, toChat)
+  local entry = { label = label, kind = m.kind, t = math.floor(now() - (session and session.t0 or 0)),
+    combat = inCombat(), available = m.available, bags = {}, items = {} }
+  local pending = 0
+  for _, bag in ipairs(m.bagList) do
+    local used, total = m:Counts(bag)
+    local free = API.NumFreeSlots(bag)
+    entry.bags[#entry.bags + 1] = string.format("%d %s: %d slots, %d used, free api %s", bag, bagLabel(bag),
+      total, used, tostring(free))
+    if toChat and total > 0 then
+      print(string.format("  %s%d %s|r: %d/%d used", GOLD, bag, bagLabel(bag), used, total))
+    end
+    for slot = 1, m.sizes[bag] or 0 do
+      local rec = m.slots[Inv.Key(bag, slot)]
+      if rec then
+        entry.items[#entry.items + 1] = describe(rec, false)
+        if not Inv.Details(rec) then pending = pending + 1 end
+        if toChat then print("    " .. describe(rec, true)) end
+      end
+    end
+  end
+  entry.pending = pending
+  local used, total = m:Counts()
+  entry.used, entry.total = used, total
+  if session then
+    session.dumps[#session.dumps + 1] = entry
+    while #session.dumps > MAX_DUMPS do table.remove(session.dumps, 1) end
+  end
+  return entry
+end
+
+-- The keyring isn't in either window's bag list; dumped on its own.
+local function dumpKeyring(toChat)
+  if not API.KEYRING then return end
+  local n = API.NumSlots(API.KEYRING)
+  local items = {}
+  for slot = 1, n do
+    local rec = API.ReadSlot(API.KEYRING, slot)
+    if rec then
+      items[#items + 1] = describe(rec, false)
+      if toChat then print("    " .. describe(rec, true)) end
+    end
+  end
+  if toChat then print(string.format("  %skeyring (%d)|r: %d slots, %d items", GOLD, API.KEYRING, n, #items)) end
+  if session then
+    session.dumps[#session.dumps + 1] = { label = "keyring", kind = "keyring", bag = API.KEYRING, total = n, items = items }
+  end
+end
+
+function NB.Dump(which)
+  which = which or "all"
+  if which == "all" or which == "bags" then
+    scanBags()
+    local e = dumpModel(NB.bags, "dump", true)
+    chat(string.format("bags: %d/%d slots used, %d items still loading%s.", e.used, e.total, e.pending,
+      e.pending > 0 and " (dump again in a moment)" or ""))
+  end
+  if which == "all" or which == "keyring" then dumpKeyring(true) end
+  if which == "all" or which == "bank" then
+    if NB.bank.available then scanBank() end
+    if #NB.bank.order == 0 then
+      chat("bank: not seen yet this session. Open the bank, then /nytebags dump bank.")
+    else
+      local e = dumpModel(NB.bank, NB.bank.available and "dump" or "dump (bank closed: last seen)", true)
+      chat(string.format("bank%s: %d/%d slots used.", NB.bank.available and "" or " (last seen)", e.used, e.total))
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- /nytebags api
+---------------------------------------------------------------------------
+local function yes(v) return v and (GREEN .. "yes|r") or (RED .. "no|r") end
+
+function NB.PrintApi()
+  local info = API.info
+  if not info then chat("no report yet: it runs once you're out of combat.") return end
+  local c, h = info.client or {}, API.has
+  chat(string.format("v%s on build %s, interface %s, project %s", NB.VERSION, tostring(c.build),
+    tostring(c.interface), tostring(c.projectId)))
+  print(string.format("  bags %s | reagent bag %s | keyring %s (%s)", table.concat(info.bags.player, ","),
+    tostring(info.bags.reagent), yes(h.keyring), tostring(info.bags.keyring)))
+  print(string.format("  bank %s | account tabs %s | legacy bank %s", table.concat(info.bags.bank, ","),
+    #info.bags.account > 0 and table.concat(info.bags.account, ",") or "none", tostring(info.bags.legacyBank)))
+  print(string.format("  C_Container %s | legacy globals %s | sort bags %s | sort bank %s",
+    yes(h.containerTable), yes(h.containerLegacy), yes(h.sortBags), yes(h.sortBank)))
+  print(string.format("  slot ilvl %s | quest info %s | new items %s | currencies %s | sell-junk API %s",
+    yes(h.currentItemLevel), yes(h.questInfo), yes(h.newItems), yes(h.backpackCurrency), yes(h.sellJunkApi)))
+  print(string.format("  item button template %s | combined bags frame %s | bank events %s | interaction events %s | search event %s",
+    tostring(h.itemButtonTemplate), yes(h.combinedBagsFrame), yes(h.bankFrameEvents), yes(h.interactionEvents),
+    yes(h.searchEvent)))
+  local missing = {}
+  for _, ev in ipairs(API.EVENTS) do if not info.events[ev] then missing[#missing + 1] = ev end end
+  if #missing > 0 then print("  events not on this client: " .. GRAY .. table.concat(missing, ", ") .. "|r") end
+  if #info.errors > 0 then print("  " .. RED .. "detection errors: " .. table.concat(info.errors, "; ") .. "|r") end
+end
+
+---------------------------------------------------------------------------
+-- Blizzard bag function log (observe only: hooksecurefunc never changes
+-- the call or taints the caller)
+---------------------------------------------------------------------------
+local HOOKED = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack", "CloseBackpack",
+  "ToggleBag", "OpenBag", "CloseBag", "OpenAllBagsMatchingContext" }
+
+local function hookBlizzard()
+  for _, name in ipairs(HOOKED) do
+    if type(_G[name]) == "function" then
+      hooksecurefunc(name, function(a1)
+        if not session then return end
+        session.hooks[name] = (session.hooks[name] or 0) + 1
+        if #session.hookLog < MAX_HOOK_LOG then
+          session.hookLog[#session.hookLog + 1] = string.format("t=%d %s(%s)%s",
+            math.floor(now() - session.t0), name, kind(a1) == "number" and tostring(a1) or kind(a1),
+            inCombat() and " combat" or "")
+        end
+      end)
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+local BANK_OPEN, BANK_CLOSE = "BANKFRAME_OPENED", "BANKFRAME_CLOSED"
+
+local function bankOpened(how)
+  if NB.bank.available then return end
+  NB.bank.available = true
+  scanBank()
+  local e = dumpModel(NB.bank, "bank opened (" .. how .. ")", false)
+  if e.total == 0 then
+    chat("bank opened but no bank slots were readable (" .. how .. "). /nytebags dump bank to retry.")
+  end
+end
+
+local function bankClosed()
+  NB.bank.available = false
+end
+
+local handlers = {}
+handlers.BAG_UPDATE = function(bag) markDirty(bag) end
+handlers.BAG_UPDATE_DELAYED = function() flushAll() end
+handlers.ITEM_LOCK_CHANGED = function(bag) markDirty(bag) queueFlush() end
+handlers.BAG_UPDATE_COOLDOWN = function() end
+handlers.PLAYERBANKSLOTS_CHANGED = function()
+  if NB.bank.available then NB.bank:MarkAllDirty() queueFlush() end
+end
+handlers.PLAYERBANKBAGSLOTS_CHANGED = function()
+  if NB.bank.available then scanBank() end
+end
+handlers.BANK_TABS_CHANGED = handlers.PLAYERBANKBAGSLOTS_CHANGED
+handlers.BAG_CONTAINER_UPDATE = function()
+  scanBags()
+  if NB.bank.available then scanBank() end
+end
+handlers[BANK_OPEN] = function() bankOpened("BANKFRAME_OPENED") end
+handlers[BANK_CLOSE] = function() bankClosed() end
+handlers.PLAYER_INTERACTION_MANAGER_FRAME_SHOW = function(kindId)
+  local pit = Enum and Enum.PlayerInteractionType
+  if pit and pit.Banker and kindId == pit.Banker then bankOpened("interaction") end
+end
+handlers.PLAYER_INTERACTION_MANAGER_FRAME_HIDE = function(kindId)
+  local pit = Enum and Enum.PlayerInteractionType
+  if pit and pit.Banker and kindId == pit.Banker then bankClosed() end
+end
+handlers.GET_ITEM_INFO_RECEIVED = function(itemID, ok)
+  if ok ~= false and type(itemID) == "number" then Inv.ItemLoaded(itemID) end
+end
+
+local events = CreateFrame("Frame")
+events:SetScript("OnEvent", function(_, event, ...)
+  if not NB.NC then return end
+  logEvent(event, ...)
+  local h = handlers[event]
+  if h then
+    local ok, err = pcall(h, ...)
+    if not ok then NB.ReportError(event, err) end
+  end
+end)
+
+-- Registers every event in API.EVENTS that this client knows (the rest are
+-- logged as missing by API.Detect), so the session log shows what fires.
+local function registerEvents()
+  for _, ev in ipairs(API.EVENTS) do
+    if API.info == nil or API.info.events[ev] then
+      pcall(events.RegisterEvent, events, ev)
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Slash command
+---------------------------------------------------------------------------
+local COMMANDS = {
+  { "dump", "list every item in your bags, keyring and bank (also saved to the session log)" },
+  { "dump bags|bank|keyring", "just one of them" },
+  { "api", "what this client's bag API supports" },
+  { "log", "what this session has recorded so far" },
+  { "errors", "list errors caught this session" },
+  { "reset", "clear the saved session log" },
+}
+
+local function printHelp()
+  chat("v" .. NB.VERSION .. " commands:")
+  for _, c in ipairs(COMMANDS) do print("  /nytebags " .. c[1] .. "  " .. GRAY .. c[2] .. "|r") end
+end
+
+local function printLog()
+  if not session then return end
+  local evs = {}
+  for ev, e in pairs(session.events) do evs[#evs + 1] = ev .. " " .. (e.ooc + e.combat) end
+  table.sort(evs)
+  chat(string.format("this session: %d events types, %d dumps, %d errors. Saved on /reload or logout.",
+    #evs, #session.dumps, #session.errors))
+  print("  events: " .. GRAY .. table.concat(evs, ", ") .. "|r")
+  local hooks = {}
+  for name, n in pairs(session.hooks) do hooks[#hooks + 1] = name .. " " .. n end
+  table.sort(hooks)
+  print("  Blizzard bag calls: " .. GRAY .. (#hooks > 0 and table.concat(hooks, ", ") or "none yet") .. "|r")
+  for label, s in pairs(session.scans) do
+    print(string.format("  scan %s: %d runs, max %.2f ms, avg %.2f ms", label, s.n, s.maxMs, s.totalMs / s.n))
+  end
+end
+
+local function onSlash(msg)
+  local cmd, rest = string.lower(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  if cmd == "dump" then
+    local which = rest ~= "" and rest or "all"
+    if which ~= "all" and which ~= "bags" and which ~= "bank" and which ~= "keyring" then
+      printHelp()
+      return
+    end
+    NB.Dump(which)
+  elseif cmd == "api" then
+    NB.PrintApi()
+  elseif cmd == "log" then
+    printLog()
+  elseif cmd == "errors" then
+    local errs = session and session.errors or {}
+    if #errs == 0 then chat("no errors this session.") return end
+    chat(#errs .. " error(s):")
+    for i, e in ipairs(errs) do print("  " .. i .. ". " .. e) end
+  elseif cmd == "reset" then
+    NyteBagsProbeDB = nil
+    startSession()
+    chat("session log cleared.")
+  else
+    printHelp()
+  end
+end
+
+---------------------------------------------------------------------------
+-- Start-up
+---------------------------------------------------------------------------
+local function start(NC)
+  if (NC.version or 0) < NB.MIN_NYTECORE_API then
+    print("|cffff6060Nyte Bags|r: needs NyteCore API " .. NB.MIN_NYTECORE_API
+      .. " or newer (update any Nyte addon). Nyte Bags is off.")
+    return
+  end
+  NB.NC = NC
+  NB.db = NC:NewDB(addonName, DEFAULTS, { schema = 1 })
+  startSession()
+  SLASH_NYTEBAGS1 = "/nytebags"
+  SlashCmdList.NYTEBAGS = onSlash
+  hookBlizzard()
+  NC:AfterCombat(function()
+    local ok, err = pcall(function()
+      local info = API.Detect()
+      NyteBagsProbeDB.info = info
+      registerEvents()
+      scanBags()
+      dumpModel(NB.bags, "login", false)
+      dumpKeyring(false)
+      -- Is any bank data readable away from the bank? (decides whether the
+      -- bank window can show contents when closed, or needs a saved copy)
+      local sizes = {}
+      for _, bag in ipairs(API.BankBags()) do sizes[#sizes + 1] = bag .. "=" .. API.NumSlots(bag) end
+      for _, bag in ipairs(API.AccountBankBags()) do sizes[#sizes + 1] = bag .. "=" .. API.NumSlots(bag) end
+      session.bankSlotsAtLogin = table.concat(sizes, " ")
+    end)
+    if not ok then NB.ReportError("start", err) end
+  end, "NyteBags:start")
+end
+
+NyteCoreReady(start)

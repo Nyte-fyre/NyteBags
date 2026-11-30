@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Nyte Bags
+## Notes: One combined bag and bank window in the Nyte look.
+## Author: Nyte
+## Version: 0.1.0
+## X-License: MIT
+## SavedVariables: NyteBagsDB, NyteBagsProbeDB
+## SavedVariablesPerCharacter: NyteBagsCharDB
+
+# Interface 16001 = WoW: Forever (retail engine, Classic content, secret
+# values active). Features are probed at run time, never assumed from the
+# interface number. NyteCore is embedded (Libs\NyteCore), not a dependency.
+
+Libs\NyteCore\embed.xml
+
+API.lua
+Inventory.lua
+Core.lua

@@ -1,0 +1,396 @@
+-- mock.lua: a minimal WoW: Forever client for the offline tests (copied from
+-- Nyte Bars, plus the bag and bank API at the end). dofile() it
+-- in a fresh Lua state; it returns a helper table. Secret values are
+-- userdata proxies that error on math, comparison and concatenation, like
+-- the client's. (Plain Lua can't make `if secret then` fail, so the tests
+-- also check that no secret ever reaches SavedVariables.)
+local M = { printed = {}, inCombat = false, loggedIn = false, timers = {}, now = 100 }
+
+_G.print = function(s) M.printed[#M.printed + 1] = tostring(s) end
+_G.InCombatLockdown = function() return M.inCombat end
+_G.IsLoggedIn = function() return M.loggedIn end
+_G.STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+_G.UISpecialFrames = {}
+_G.tinsert = table.insert
+_G.SlashCmdList = {}
+_G.RAID_CLASS_COLORS = { PALADIN = { r = 0.96, g = 0.55, b = 0.73 } }
+_G.UnitClass = function(u) if u == "player" then return "Paladin", "PALADIN" end end
+_G.UnitLevel = function() return 60 end
+_G.PixelUtil = { GetNearestPixelSize = function(size, scale) return size / scale end }
+_G.GetUnitName = function() return "Nyte" end
+_G.GetRealmName = function() return "Forever" end
+_G.time = function() return 1000 end
+_G.date = function(fmt) return os.date(fmt, 0) end
+_G.GetTime = function() return M.now end
+_G.debugprofilestop = function() return M.now * 1000 end
+_G.GetBuildInfo = function() return "1.60.1", "71037", "Nov 1 2026", 16001 end
+_G.WOW_PROJECT_ID = 18
+_G.NUM_ACTIONBAR_PAGES = 6
+_G.NUM_ACTIONBAR_BUTTONS = 12
+_G.C_Timer = { After = function(sec, fn) M.timers[#M.timers + 1] = fn end }
+_G.C_AddOns = {
+  IsAddOnLoaded = function() return true, true end,
+  GetAddOnMetadata = function(_, key) if key == "Version" then return "0.1.0" end end,
+}
+_G.C_CVar = { GetCVar = function(n) if n == "ActionButtonUseKeyDown" then return "1" end end }
+_G.CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+M.errors = {}
+_G.geterrorhandler = function() return function(e) M.errors[#M.errors + 1] = tostring(e) end end
+
+---------------------------------------------------------------------------
+-- Secret values
+---------------------------------------------------------------------------
+local secretMeta
+local secrets = setmetatable({}, { __mode = "k" })
+function M.secret()
+  local p = newproxy(true)
+  local mt = getmetatable(p)
+  local function boom() error("attempt to perform arithmetic on a secret value") end
+  mt.__add, mt.__sub, mt.__mul, mt.__div, mt.__lt, mt.__le, mt.__concat, mt.__unm = boom, boom, boom, boom, boom, boom, boom, boom
+  mt.__index = function() error("attempt to index a secret value") end
+  mt.__tostring = function() return "<secret>" end
+  secrets[p] = true
+  return p
+end
+_G.issecretvalue = function(v) return secrets[v] == true end
+_G.issecrettable = function() return false end
+
+---------------------------------------------------------------------------
+-- Action data. Slots 1-3 hold spells, 61 an item. In combat the cooldown,
+-- usable and range values become secret (the expected Forever behaviour).
+---------------------------------------------------------------------------
+M.actions = { [1] = { "spell", 635 }, [2] = { "spell", 19750 }, [3] = { "macro", 1 }, [61] = { "item", 6948 } }
+local function maybeSecret(v) if M.inCombat then return M.secret() end return v end
+_G.HasAction = function(s) return M.actions[s] ~= nil end
+_G.GetActionInfo = function(s) local a = M.actions[s] if a then return a[1], a[2] end end
+_G.GetActionTexture = function(s) if M.actions[s] then return 135920 end end
+_G.GetActionText = function() return nil end
+_G.GetActionCount = function() return maybeSecret(0) end
+_G.GetActionCharges = function() return maybeSecret(0), maybeSecret(0), 0, 0, 1 end
+_G.GetActionCooldown = function() return maybeSecret(0), maybeSecret(0), 1, 1 end
+_G.IsUsableAction = function() return maybeSecret(true), maybeSecret(false) end
+_G.IsActionInRange = function() return maybeSecret(true) end
+_G.ActionHasRange = function() return true end
+_G.IsCurrentAction = function() return false end
+_G.IsAutoRepeatAction = function() return false end
+_G.IsAttackAction = function() return false end
+_G.IsEquippedAction = function() return false end
+_G.IsConsumableAction = function() return false end
+_G.IsStackableAction = function() return false end
+_G.GetActionBarPage = function() return 1 end
+_G.GetBonusBarOffset = function() return 0 end
+_G.HasOverrideActionBar = function() return false end
+_G.HasVehicleActionBar = function() return false end
+_G.IsPossessBarVisible = function() return false end
+_G.GetNumShapeshiftForms = function() return 2 end
+_G.GetShapeshiftForm = function() return 1 end
+_G.GetShapeshiftFormInfo = function(i) return 135893, i == 1, true, 465 + i end
+_G.GetShapeshiftFormCooldown = function() return 0, 0, 1 end
+_G.PetHasActionBar = function() return false end
+_G.IsStealthed = function() return false end
+_G.IsMounted = function() return false end
+_G.IsFlying = function() return false end
+_G.C_ActionBar = {
+  GetActionCooldown = function() return { startTime = maybeSecret(0), duration = maybeSecret(0), isEnabled = true, modRate = 1 } end,
+  GetActionCooldownDuration = function() return { kind = "duration" } end,
+  EnableActionRangeCheck = function() end,
+  HasAction = _G.HasAction,
+}
+_G.C_Spell = {
+  GetSpellCooldown = function() return { startTime = maybeSecret(0), duration = maybeSecret(0), isEnabled = true } end,
+  IsSpellUsable = function() return maybeSecret(true), false end,
+  GetSpellName = function(id) return "Spell " .. id end,
+}
+_G.C_Secrets = { ShouldAurasBeSecret = function() return true end }
+_G.C_XMLUtil = { GetTemplateInfo = function(n)
+  if n == "ActionBarButtonTemplate" or n == "SecureActionButtonTemplate" then return { type = "CheckButton" } end
+end }
+-- "[cond] y; n" -> "y" when cond is in M.conditions (unknown ones are false)
+M.conditions = { nocombat = true }
+_G.SecureCmdOptionParse = function(s)
+  for clause in s:gmatch("[^;]+") do
+    local cond, res = clause:match("^%s*%[(.-)%]%s*(.-)%s*$")
+    if not cond then return (clause:gsub("^%s+", ""):gsub("%s+$", "")) end
+    if M.conditions[cond] then return res end
+  end
+end
+M.drivers = {}
+_G.RegisterStateDriver = function(frame, state, cond)
+  M.drivers[#M.drivers + 1] = { frame = frame, state = state, cond = cond }
+  frame:SetAttribute("state-" .. state, SecureCmdOptionParse(cond))
+end
+_G.UnregisterStateDriver = function() end
+
+---------------------------------------------------------------------------
+-- Frames
+---------------------------------------------------------------------------
+local OBJECT = { Frame = true, Button = true, CheckButton = true, Cooldown = true, Texture = true, FontString = true }
+local function region(kind, name)
+  local o = { kind = kind, name = name, points = {}, shown = true, scripts = {}, hooks = {}, attrs = {} }
+  local mt = {}
+  mt.__index = function(_, k)
+    if type(k) ~= "string" or not k:match("^%u") then return nil end
+    return function(self, ...)
+      local a = { ... }
+      if k == "SetPoint" then self.points[#self.points + 1] = a
+      elseif k == "ClearAllPoints" then self.points = {}
+      elseif k == "SetVertexColor" or k == "SetTextColor" then self.color = a
+      elseif k == "SetHeight" then self.h = a[1]
+      elseif k == "SetWidth" then self.w = a[1]
+      elseif k == "SetSize" then self.w, self.h = a[1], a[2]
+      elseif k == "Show" then self.shown = true
+      elseif k == "Hide" then self.shown = false
+      elseif k == "SetShown" then self.shown = a[1] and true or false
+      elseif k == "IsShown" or k == "IsVisible" then return self.shown
+      elseif k == "SetText" then
+        if a[1] ~= nil and secrets[a[1]] then self.secretText = true end
+        self.text = not secrets[a[1]] and a[1] or nil
+      elseif k == "GetText" then return self.text
+      elseif k == "GetName" then return self.name
+      elseif k == "GetObjectType" then return self.kind
+      elseif k == "SetAttribute" then
+        self.attrs[a[1]] = a[2]
+        for _, h in ipairs(self.hooks.OnAttributeChanged or {}) do h(self, a[1], a[2]) end
+      elseif k == "GetAttribute" then return self.attrs[a[1]]
+      elseif k == "SetScript" then self.scripts[a[1]] = a[2]
+      elseif k == "HookScript" then
+        self.hooks[a[1]] = self.hooks[a[1]] or {}
+        table.insert(self.hooks[a[1]], a[2])
+      elseif k == "CreateTexture" or k == "CreateFontString" then
+        local t = region(k == "CreateTexture" and "Texture" or "FontString") t.parent = self
+        self.regions = self.regions or {} table.insert(self.regions, t) return t
+      elseif k == "GetParent" then return self.parent
+      elseif k == "GetEffectiveScale" then return 1
+      elseif k == "IsProtected" then return self.protected, self.protected
+      elseif k == "GetCenter" then return self.cx, self.cy
+      elseif k == "GetWidth" then return self.w
+      elseif k == "GetHeight" then return self.h
+      elseif k == "SetValue" then self.value = a[1]
+      elseif k == "GetValue" then return self.value
+      elseif k == "SetThumbTexture" then self.thumb = region("Texture")
+      elseif k == "GetThumbTexture" then return self.thumb
+      elseif k == "GetChildren" then return unpack(self.children or {})
+      elseif k == "GetRegions" then return unpack(self.regions or {})
+      elseif k == "IsEnabled" then return not self.disabled
+      elseif k == "Disable" then self.disabled = true
+      elseif k == "SetCooldown" then
+        -- the client accepts secrets here
+        self.cooldown = a
+      elseif k == "SetCooldownFromDurationObject" then self.durationObject = a[1]
+      elseif k == "SetVertexColorFromBoolean" or k == "SetAlphaFromBoolean" then self.fromBoolean = true
+      elseif k == "RegisterEvent" then
+        if type(a[1]) ~= "string" or a[1]:match("^NOT_AN_EVENT") then error("unknown event " .. tostring(a[1])) end
+        self.events = self.events or {} self.events[a[1]] = true
+      elseif k == "UnregisterEvent" then if self.events then self.events[a[1]] = nil end
+      end
+    end
+  end
+  return setmetatable(o, mt)
+end
+
+M.frames = {}
+M.created = {}
+_G.CreateFrame = function(kind, name, parent, template)
+  if not OBJECT[kind] then error("bad frame type " .. tostring(kind)) end
+  local f = region(kind, name)
+  f.parent = parent
+  f.template = template
+  if template and template:find("^Secure") then f.protected = true end
+  if parent then parent.children = parent.children or {} table.insert(parent.children, f) end
+  if name then _G[name] = f end
+  M.frames[#M.frames + 1] = f
+  M.created[#M.created + 1] = { kind = kind, template = template, combat = M.inCombat }
+  return f
+end
+_G.UIParent = CreateFrame("Frame", "UIParent")
+UIParent.cx, UIParent.cy, UIParent.w, UIParent.h = 960, 540, 1920, 1080
+
+-- Blizzard bars as named on the retail engine.
+local function bar(name, prefix, n, firstSlot)
+  local f = CreateFrame("Frame", name, UIParent)
+  f.protected = true
+  f.system = 1
+  for i = 1, n do
+    local b = CreateFrame("CheckButton", prefix .. i, f)
+    b.protected = true
+    if firstSlot then b.attrs.action = firstSlot + i - 1 end
+    b.icon, b.cooldown, b.HotKey = {}, {}, {}
+  end
+end
+bar("MainActionBar", "ActionButton", 12, nil)
+bar("MultiBarBottomLeft", "MultiBarBottomLeftButton", 12, 61)
+bar("MultiBarBottomRight", "MultiBarBottomRightButton", 12, 49)
+bar("MultiBarRight", "MultiBarRightButton", 12, 25)
+bar("MultiBarLeft", "MultiBarLeftButton", 12, 37)
+bar("StanceBar", "StanceButton", 10, nil)
+bar("PetActionBar", "PetActionButton", 10, nil)
+bar("PossessActionBar", "PossessButton", 2, nil)
+bar("OverrideActionBar", "OverrideActionBarButton", 6, nil)
+CreateFrame("Frame", "EditModeManagerFrame", UIParent)
+M.created = {}
+
+function M.fire(event, ...)
+  if event == "PLAYER_LOGIN" then M.loggedIn = true end
+  if event == "PLAYER_REGEN_DISABLED" then M.inCombat = true end
+  if event == "PLAYER_REGEN_ENABLED" then M.inCombat = false end
+  for _, f in ipairs(M.frames) do
+    if f.events and f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+  end
+end
+
+function M.runTimers()
+  local t = M.timers
+  M.timers = {}
+  for _, fn in ipairs(t) do fn() end
+end
+
+-- Loads an addon's .toc in order (xml files are read for their Script lines).
+function M.loadToc(root, addon, ns)
+  ns = ns or {}
+  local function loadFile(path)
+    local src = assert(io.open(path)):read("*a")
+    assert(loadstring(src, "@" .. path))(addon, ns)
+  end
+  local function loadXml(path)
+    local dir = path:match("^(.*)/[^/]*$")
+    local xml = assert(io.open(path)):read("*a")
+    for file in xml:gmatch('<Script file="([^"]+)"') do loadFile(dir .. "/" .. file:gsub("\\", "/")) end
+  end
+  for line in io.lines(root .. "/" .. addon .. ".toc") do
+    line = line:gsub("\r", "")
+    if line ~= "" and not line:match("^#") then
+      local path = root .. "/" .. line:gsub("\\", "/")
+      if path:match("%.xml$") then loadXml(path) else loadFile(path) end
+    end
+  end
+  return ns
+end
+
+-- Walks a table; returns the path of the first secret, function or userdata.
+function M.findUnsaveable(t, path, seen)
+  seen = seen or {}
+  path = path or "root"
+  if secrets[t] then return path end
+  local ty = type(t)
+  if ty == "function" or ty == "userdata" then return path .. " (" .. ty .. ")" end
+  if ty ~= "table" then return nil end
+  if seen[t] then return nil end
+  seen[t] = true
+  for k, v in pairs(t) do
+    if type(k) ~= "string" and type(k) ~= "number" then return path .. " key " .. tostring(k) end
+    local bad = M.findUnsaveable(v, path .. "." .. tostring(k), seen)
+    if bad then return bad end
+  end
+end
+
+
+---------------------------------------------------------------------------
+-- Bags and bank (retail-style, as earlier probes saw on Forever)
+---------------------------------------------------------------------------
+_G.NUM_BAG_SLOTS = 4
+_G.NUM_REAGENTBAG_SLOTS = 1
+_G.Enum = {
+  BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, Keyring = -2,
+    CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8,
+    AccountBankTab_1 = 12, AccountBankTab_2 = 13 },
+  PlayerInteractionType = { Banker = 8, Merchant = 5, MailInfo = 17 },
+}
+M.sizes = { [0] = 16, [1] = 10, [2] = 10, [3] = 0, [4] = 10, [5] = 12, [-2] = 8, [6] = 98, [7] = 98, [8] = 0 }
+M.atBank = false
+local BANK = { [6] = true, [7] = true, [8] = true, [12] = true, [13] = true }
+
+-- items[id] = { name, quality, ilvl, classID, subclassID, sellPrice, equipLoc }
+M.itemDB = {
+  [6948] = { "Hearthstone", 1, 1, 15, 0, 0, "" },
+  [2589] = { "Linen Cloth", 1, 5, 7, 5, 13, "" },
+  [19019] = { "Thunderfury", 5, 80, 2, 7, 0, "INVTYPE_WEAPONMAINHAND" },
+  [4865] = { "Ruined Pelt", 0, 1, 15, 0, 5, "" },
+  [5179] = { "Moss-covered Gauntlets", 2, 18, 4, 2, 120, "INVTYPE_HAND" },
+  [2318] = { "Light Leather", 1, 10, 7, 6, 15, "" },
+  [5523] = { "Quest Thing", 1, 1, 12, 0, 0, "" },
+}
+M.uncached = { [5179] = true }  -- GetItemInfo returns nil until requested + event
+local function link(id)
+  local it = M.itemDB[id]
+  return "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[" .. it[1] .. "]|h|r"
+end
+M.link = link
+-- contents["bag:slot"] = { id, count, locked }
+M.contents = {
+  ["0:1"] = { 6948, 1 }, ["0:2"] = { 2589, 20 }, ["0:5"] = { 4865, 3 }, ["1:1"] = { 19019, 1 },
+  ["2:4"] = { 5179, 1 }, ["5:1"] = { 2318, 12 }, ["0:16"] = { 5523, 1 }, ["-2:1"] = { 6948, 1 },
+  ["6:1"] = { 2589, 200 }, ["7:3"] = { 2318, 40 },
+}
+local function readable(bag) return not BANK[bag] or M.atBank end
+M.calls = {}
+_G.C_Container = {
+  GetContainerNumSlots = function(bag)
+    if not readable(bag) then return 0 end
+    return M.sizes[bag] or 0
+  end,
+  GetContainerNumFreeSlots = function(bag) return 0, 0 end,
+  GetContainerItemInfo = function(bag, slot)
+    M.calls.info = (M.calls.info or 0) + 1
+    if not readable(bag) then return nil end
+    local c = M.contents[bag .. ":" .. slot]
+    if not c then return nil end
+    local it = M.itemDB[c[1]]
+    return { iconFileID = 1000 + c[1], stackCount = c[2], isLocked = c[3] or false, quality = it[2],
+      isReadable = false, hasLoot = false, hyperlink = link(c[1]), isFiltered = false,
+      hasNoValue = it[6] == 0, itemID = c[1], isBound = false }
+  end,
+  GetContainerItemQuestInfo = function(bag, slot)
+    local c = M.contents[bag .. ":" .. slot]
+    if c and c[1] == 5523 then return { isQuestItem = true, questID = 123, isActive = true } end
+    return { isQuestItem = false }
+  end,
+  GetContainerItemCooldown = function() return 0, 0, 1 end,
+  GetBagName = function(bag) return "Bag " .. bag end,
+  SortBags = function() end,
+  SortBankBags = function() end,
+}
+_G.C_Item = {
+  GetItemInfo = function(l)
+    local id = type(l) == "number" and l or tonumber(tostring(l):match("item:(%d+)"))
+    local it = id and M.itemDB[id]
+    if not it or M.uncached[id] then return nil end
+    return it[1], link(id), it[2], it[3], 1, "Type", "Sub", 20, it[7], 1000 + id, it[6], it[4], it[5], 0, 0, nil, false
+  end,
+  GetItemInfoInstant = function(l) return 1, "Type", "Sub", "", 1, 0, 0 end,
+  GetDetailedItemLevelInfo = function(l)
+    local id = tonumber(tostring(l):match("item:(%d+)"))
+    return id and M.itemDB[id] and M.itemDB[id][3]
+  end,
+  RequestLoadItemDataByID = function(id) M.requested = M.requested or {} M.requested[id] = true end,
+}
+_G.C_NewItems = { IsNewItem = function(bag, slot) return bag == 0 and slot == 2 end }
+_G.C_EventUtils = { IsEventValid = function(ev)
+  return ev ~= "PLAYERREAGENTBANKSLOTS_CHANGED" and ev ~= "ITEM_LOCKED" and ev ~= "ITEM_UNLOCKED"
+end }
+_G.GetMoney = function() return 123456 end
+M.hooks = {}
+_G.hooksecurefunc = function(name, fn)
+  local orig = _G[name]
+  M.hooks[name] = true
+  _G[name] = function(...) local r = { orig(...) } fn(...) return unpack(r) end
+end
+_G.ToggleAllBags = function() end
+_G.OpenAllBags = function() end
+_G.CloseAllBags = function() end
+_G.ToggleBackpack = function() end
+_G.OpenBag = function() end
+_G.CloseBag = function() end
+_G.ToggleBag = function() end
+CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent)
+CreateFrame("Frame", "BankFrame", UIParent)
+_G.C_XMLUtil.GetTemplateInfo = function(n)
+  if n == "ContainerFrameItemButtonTemplate" or n == "ItemButtonTemplate" then return { type = "ItemButton" } end
+end
+M.created = {}
+
+-- Moves a stack (as a click would) and fires the events the client sends.
+function M.setSlot(bag, slot, c)
+  M.contents[bag .. ":" .. slot] = c
+end
+
+return M

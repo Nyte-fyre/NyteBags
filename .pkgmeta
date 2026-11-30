@@ -1,0 +1,18 @@
+package-as: NyteBags
+
+externals:
+  Libs/NyteCore:
+    url: https://github.com/Nyte-fyre/NyteCore.git
+    tag: v0.6.0
+
+ignore:
+  - tests
+  - tools
+  - docs
+  - private
+  - CLAUDE.md
+  - .gitignore
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
