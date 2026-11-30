@@ -57,7 +57,7 @@ local p1 = IB.buttons["0:1"].points[1]
 local p13 = IB.buttons["0:13"].points[1]
 check(p1[4] == 0 and p1[5] == 0 and p13[4] == 0 and p13[5] == -41, "row wraps after 12 columns")
 check(w.content.w == 12 * 41 - 4, "content width " .. tostring(w.content.w))
-check(w.footer.text == "7/58", "footer shows used/total: " .. tostring(w.footer.text))
+check(w.footer.text == "51/58 free", "footer shows free/total: " .. tostring(w.footer.text))
 
 -- Diff: a changed slot redraws only that button
 local updates = 0
@@ -76,7 +76,7 @@ check(updates == 2, "lock redraws one button")
 M.sizes[3] = 8
 M.fire("BAG_UPDATE", 3) M.fire("BAG_UPDATE_DELAYED")
 check(IB.buttons["3:8"] and IB.buttons["3:8"].shown, "new bag's slots appear")
-check(w.footer.text == "7/66", "footer counts the new bag")
+check(w.footer.text == "59/66 free", "footer counts the new bag")
 IB.Update = origUpdate
 
 -- Closing paths

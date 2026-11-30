@@ -31,6 +31,7 @@ local DEFAULTS = {
   scale = 1,
   alpha = 1,
   qualityBorders = true,
+  showBagStrip = true,
 }
 NB.DEFAULTS = DEFAULTS
 
@@ -378,7 +379,9 @@ local function setKeyring(on)
   if not API.KEYRING or NB.keyringOpen == on then return end
   NB.keyringOpen = on
   NB.bags:ScanAll()
+  if NB.window then NB.window:UpdateStripStates() end
 end
+NB.SetKeyring = setKeyring
 
 local R = {}
 function R.ToggleAllBags()
@@ -519,10 +522,23 @@ handlers.PLAYERBANKBAGSLOTS_CHANGED = function()
   if NB.bank.available then scanBank() end
 end
 handlers.BANK_TABS_CHANGED = handlers.PLAYERBANKBAGSLOTS_CHANGED
+-- A bag was equipped, swapped or removed: rescan, and redraw the window
+-- even if no size changed (the bag strip icon may have).
 handlers.BAG_CONTAINER_UPDATE = function()
   scanBags()
   if NB.bank.available then scanBank() end
+  if NB.window then
+    NB.window.dirty = true
+    if NB.window:IsShown() then NB.window:Refresh() end
+  end
 end
+local function updateFooter()
+  if NB.window and NB.window:IsShown() then NB.window:UpdateFooter() end
+end
+handlers.PLAYER_MONEY = updateFooter
+handlers.CURRENCY_DISPLAY_UPDATE = updateFooter
+handlers.PLAYER_REGEN_DISABLED = function() if NB.window then NB.window:UpdateCombat() end end
+handlers.PLAYER_REGEN_ENABLED = handlers.PLAYER_REGEN_DISABLED
 handlers[BANK_OPEN] = function() bankOpened("BANKFRAME_OPENED") end
 handlers[BANK_CLOSE] = function() bankClosed() end
 handlers.PLAYER_INTERACTION_MANAGER_FRAME_SHOW = function(kindId)

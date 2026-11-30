@@ -1,17 +1,25 @@
 -- Frame.lua: a bag window (the bag window now, the bank window in
 -- Milestone 4: same code, different model). It shows the model's slots as
 -- item buttons and follows the model's change reports:
---   * slots changed     -> only those buttons are redrawn
+--   * slots changed      -> only those buttons are redrawn
 --   * bags resized/added -> the grid is laid out again
---   * hidden            -> changes are remembered and applied on show
+--   * hidden             -> changes are remembered and applied on show
 -- Nothing here is protected, so it can open, close and update in combat.
+--
+--   title bar   title, search box, sort button, close
+--   bag strip   one button per bag: click = show only that bag, hover =
+--               highlight it; the keyring button adds/removes the keyring
+--   grid        the item buttons
+--   footer      free/total slots, tracked currencies, gold
 local _, NB = ...
-local API, IB, Layout = NB.API, NB.ItemButton, NB.Layout
+local API, IB, Layout, Inv = NB.API, NB.ItemButton, NB.Layout, NB.Inventory
 local Window = {}
 Window.__index = Window
 NB.Window = Window
 
-local TITLE_H, FOOTER_H = 24, 20
+local TITLE_H, STRIP_H, FOOTER_H, EDGE = 26, 24, 22, 8
+local STRIP_BUTTON = 20
+local DIM = 0.25
 
 local function NC() return NB.NC end
 
@@ -19,10 +27,95 @@ local function profile()
   return (NB.db and NB.db.profile) or {}
 end
 
+---------------------------------------------------------------------------
+-- Search. Terms are separated by spaces and all must match:
+--   text        part of the name, type, subtype or equip slot ("cloth", "head")
+--   ilvl>N      gear item level (also <, >=, <=, =); weapons and armor only
+---------------------------------------------------------------------------
+local Search = {}
+NB.Search = Search
+
+local OPS = {
+  [">"] = function(a, b) return a > b end, ["<"] = function(a, b) return a < b end,
+  [">="] = function(a, b) return a >= b end, ["<="] = function(a, b) return a <= b end,
+  ["="] = function(a, b) return a == b end,
+}
+
+-- "Cloth ilvl>=50" -> { {kind="text", text="cloth"}, {kind="ilvl", op=">=", n=50} }
+function Search.Parse(text)
+  local terms = {}
+  for word in string.gmatch(string.lower(text or ""), "%S+") do
+    local op, n = word:match("^i?lvl([<>=]=?)(%d+)$")
+    if op and OPS[op] then
+      terms[#terms + 1] = { kind = "ilvl", op = op, n = tonumber(n) }
+    else
+      terms[#terms + 1] = { kind = "text", text = word }
+    end
+  end
+  return terms
+end
+
+local function contains(hay, needle)
+  return type(hay) == "string" and string.find(string.lower(hay), needle, 1, true) ~= nil
+end
+
+-- true when the slot record matches every term (an empty search matches all,
+-- an empty slot matches only an empty search).
+function Search.Matches(rec, terms)
+  if #terms == 0 then return true end
+  if not rec then return false end
+  local d = Inv.Details(rec)
+  for _, t in ipairs(terms) do
+    if t.kind == "ilvl" then
+      if not d or (d.classID ~= 2 and d.classID ~= 4) then return false end
+      local lvl = API.ItemLevel(rec.bag, rec.slot, rec.link)
+      if not lvl or not OPS[t.op](lvl, t.n) then return false end
+    else
+      local slotName = d and d.equipLoc and d.equipLoc ~= "" and _G[d.equipLoc]
+      local nameFromLink = type(rec.link) == "string" and rec.link:match("%[(.-)%]")
+      if not (contains(d and d.name, t.text) or contains(nameFromLink, t.text) or contains(d and d.type, t.text)
+        or contains(d and d.subType, t.text) or contains(slotName, t.text)) then
+        return false
+      end
+    end
+  end
+  return true
+end
+
+---------------------------------------------------------------------------
+-- Money
+---------------------------------------------------------------------------
+local COIN = {
+  gold = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:2:0|t",
+  silver = "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:2:0|t",
+  copper = "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:2:0|t",
+}
+
+local function group(n)
+  local s = tostring(n)
+  if _G.BreakUpLargeNumbers then
+    local ok, v = pcall(_G.BreakUpLargeNumbers, n)
+    if ok and type(v) == "string" then return v end
+  end
+  return s
+end
+
+function Window.FormatMoney(copper)
+  copper = math.max(0, math.floor(tonumber(copper) or 0))
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = group(g) .. COIN.gold end
+  if g > 0 or s > 0 then parts[#parts + 1] = s .. COIN.silver end
+  parts[#parts + 1] = c .. COIN.copper
+  return table.concat(parts, " ")
+end
+
+---------------------------------------------------------------------------
+-- Construction
+---------------------------------------------------------------------------
 -- opts: { name, title, kind }
 function Window.New(model, opts)
   local nc = NC()
-  local s = nc.style
   local f = CreateFrame("Frame", opts.name, UIParent)
   f:Hide()
   f:SetFrameStrata("MEDIUM")
@@ -32,27 +125,25 @@ function Window.New(model, opts)
   nc:StyleFrame(f)
 
   local w = setmetatable({ frame = f, model = model, kind = opts.kind, holders = {}, shownKeys = {},
-    dirty = true }, Window)
+    dirty = true, terms = {}, stripButtons = {} }, Window)
   f.nyteWindow = w
 
   -- title bar
   local title = nc:CreateText(f, opts.title or "Bags", "section", "accent")
-  title:SetPoint("TOPLEFT", 8, -6)
+  title:SetPoint("TOPLEFT", EDGE, -7)
   w.title = title
   local close = nc:CreateButton(f, "x", function() w:Hide() end, 20)
   close:SetHeight(18)
-  close:SetPoint("TOPRIGHT", -4, -3)
+  close:SetPoint("TOPRIGHT", -4, -4)
   w.closeButton = close
+  w:BuildSortButton()
+  w:BuildSearch()
 
-  -- slots
-  local content = CreateFrame("Frame", nil, f)
-  content:SetPoint("TOPLEFT", 8, -TITLE_H)
-  w.content = content
-
-  -- footer
-  local footer = nc:CreateText(f, "", "small", "textDim")
-  footer:SetPoint("BOTTOMLEFT", 8, 6)
-  w.footer = footer
+  -- bag strip, slots, footer
+  w.strip = CreateFrame("Frame", nil, f)
+  w.strip:SetHeight(STRIP_BUTTON)
+  w.content = CreateFrame("Frame", nil, f)
+  w:BuildFooter()
 
   f:SetScript("OnShow", function() w:OnShow() end)
   f:SetScript("OnHide", function() w:OnHide() end)
@@ -62,6 +153,72 @@ function Window.New(model, opts)
   model:OnChange(function(_, keys, layoutChanged) w:OnModelChange(keys, layoutChanged) end)
   w:ApplySettings()
   return w
+end
+
+function Window:BuildSortButton()
+  local nc = NC()
+  local b = nc:CreateButton(self.frame, "Sort", function() NB.Sort.Run(self.kind) end, 40)
+  b:SetHeight(18)
+  b:SetPoint("RIGHT", self.closeButton, "LEFT", -4, 0)
+  -- HookScript: SetScript would drop NyteCore's hover colors
+  b:HookScript("OnEnter", function(btn)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+    GameTooltip:SetText("Sort")
+    GameTooltip:AddLine("Uses the game's own Clean Up. Not during combat.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  b:SetShown(NB.Sort.Available(self.kind))
+  self.sortButton = b
+end
+
+function Window:BuildSearch()
+  local nc = NC()
+  local holder = CreateFrame("Frame", nil, self.frame)
+  holder:SetHeight(18)
+  holder:SetPoint("LEFT", self.title, "RIGHT", 10, 0)
+  holder:SetPoint("RIGHT", self.sortButton, "LEFT", -6, 0)
+  nc:StyleFrame(holder, { bg = "bgAlt" })
+  local e = CreateFrame("EditBox", (self.frame:GetName() or "NyteBagsWindow") .. "Search", holder)
+  e:SetPoint("TOPLEFT", 1, -1)
+  e:SetPoint("BOTTOMRIGHT", -1, 1)
+  e:SetAutoFocus(false)
+  e:SetTextInsets(6, 6, 0, 0)
+  nc:StyleFont(e, "small")
+  local hint = nc:CreateText(holder, "Search", "small", "textDim")
+  hint:SetPoint("LEFT", 7, 0)
+  e:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
+  e:SetScript("OnTextChanged", function(box) self:SetSearch(box:GetText()) end)
+  e:SetScript("OnEditFocusGained", function() hint:Hide() end)
+  e:SetScript("OnEditFocusLost", function(box)
+    local t = box:GetText()
+    hint:SetShown(t == nil or t == "")
+  end)
+  e:SetScript("OnEnter", function(box)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(box, "ANCHOR_TOP")
+    GameTooltip:SetText("Search")
+    GameTooltip:AddLine("Name, type or slot (cloth, potion, head).", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("ilvl>50, ilvl<=30: item level of gear.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Several words: all must match.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  e:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  self.searchBox, self.searchHint, self.searchHolder = e, hint, holder
+end
+
+function Window:BuildFooter()
+  local nc = NC()
+  self.footer = nc:CreateText(self.frame, "", "small", "textDim")
+  self.footer:SetPoint("BOTTOMLEFT", EDGE, 7)
+  self.money = nc:CreateText(self.frame, "", "small", "text")
+  self.money:SetPoint("BOTTOMRIGHT", -EDGE, 7)
+  self.money:SetJustifyH("RIGHT")
+  self.currencies = nc:CreateText(self.frame, "", "small", "text")
+  self.currencies:SetPoint("RIGHT", self.money, "LEFT", -12, 0)
+  self.currencies:SetJustifyH("RIGHT")
 end
 
 -- Per-bag parent frame: its ID is the bag, so the template's
@@ -89,6 +246,7 @@ function Window:Settings()
     size = p.itemSize or 37,
     spacing = p.spacing or 4,
     qualityBorders = p.qualityBorders ~= false,
+    showBagStrip = p.showBagStrip ~= false,
   }
 end
 
@@ -100,6 +258,140 @@ function Window:ApplySettings()
   if self.frame:IsShown() then self:Refresh() end
 end
 
+---------------------------------------------------------------------------
+-- Bag strip
+---------------------------------------------------------------------------
+local function stripTooltip(b)
+  if not GameTooltip then return end
+  local w, bag = b.nyteWindow, b.nyteBag
+  GameTooltip:SetOwner(b, "ANCHOR_TOP")
+  if b.isKeyring then
+    GameTooltip:SetText("Keyring")
+    GameTooltip:AddLine(NB.keyringOpen and "Click to hide the keyring." or "Click to show the keyring.", 0.8, 0.8, 0.8, true)
+  else
+    local used, total = w.model:Counts(bag)
+    GameTooltip:SetText(API.BagName(bag) or (bag == API.BACKPACK and "Backpack") or ("Bag " .. bag))
+    GameTooltip:AddLine(string.format("%d of %d slots free", total - used, total), 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(w.filterBag == bag and "Click to show all bags." or "Click to show only this bag.", 0.8, 0.8, 0.8, true)
+  end
+  GameTooltip:Show()
+end
+
+function Window:StripButton(i)
+  local b = self.stripButtons[i]
+  if b then return b end
+  local nc = NC()
+  b = CreateFrame("Button", nil, self.strip)
+  b:SetSize(STRIP_BUTTON, STRIP_BUTTON)
+  nc:StyleFrame(b, { bg = "bgAlt" })
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("TOPLEFT", 1, -1)
+  b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+  nc:StyleIcon(b.icon, { noInset = true })
+  b.nyteWindow = self
+  b:SetScript("OnClick", function(btn)
+    if btn.isKeyring then
+      if NB.SetKeyring then NB.SetKeyring(not NB.keyringOpen) end
+    else
+      self:SetBagFilter(self.filterBag ~= btn.nyteBag and btn.nyteBag or nil)
+    end
+    if btn:IsMouseOver() then stripTooltip(btn) end
+  end)
+  b:SetScript("OnEnter", function(btn)
+    if not btn.isKeyring then
+      self.hoverBag = btn.nyteBag
+      self:ApplyDimAll()
+    end
+    stripTooltip(btn)
+  end)
+  b:SetScript("OnLeave", function()
+    self.hoverBag = nil
+    self:ApplyDimAll()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  self.stripButtons[i] = b
+  return b
+end
+
+function Window:RefreshStrip(opts)
+  local bags = {}
+  for _, bag in ipairs(self.model.bagList) do
+    if not API.IsKeyring(bag) and (self.model.sizes[bag] or 0) > 0 then bags[#bags + 1] = bag end
+  end
+  local i = 0
+  for _, bag in ipairs(bags) do
+    i = i + 1
+    local b = self:StripButton(i)
+    b.nyteBag, b.isKeyring = bag, false
+    b.icon:SetTexture(API.BagIcon(bag) or API.ICON_EMPTY_BAG)
+    b:ClearAllPoints()
+    b:SetPoint("LEFT", self.strip, "LEFT", (i - 1) * (STRIP_BUTTON + 3), 0)
+    b:Show()
+  end
+  if API.KEYRING and self.kind == "bags" then
+    i = i + 1
+    local b = self:StripButton(i)
+    b.nyteBag, b.isKeyring = API.KEYRING, true
+    b.icon:SetTexture(API.ICON_KEYRING)
+    b:ClearAllPoints()
+    b:SetPoint("LEFT", self.strip, "LEFT", (i - 1) * (STRIP_BUTTON + 3) + 6, 0)
+    b:Show()
+  end
+  for j = i + 1, #self.stripButtons do self.stripButtons[j]:Hide() end
+  self:UpdateStripStates()
+  self.strip:SetShown(opts.showBagStrip)
+  return i * (STRIP_BUTTON + 3) + 6
+end
+
+-- Selected look: the filtered bag (and the keyring while it's shown).
+function Window:UpdateStripStates()
+  local nc = NC()
+  local c = nc.style.colors
+  for _, b in ipairs(self.stripButtons) do
+    local on = b.isKeyring and NB.keyringOpen or (not b.isKeyring and self.filterBag == b.nyteBag)
+    nc:SetBorderColor(b, on and c.accent or c.border)
+  end
+end
+
+function Window:SetBagFilter(bag)
+  self.filterBag = bag
+  self:UpdateStripStates()
+  self:ApplyDimAll()
+end
+
+---------------------------------------------------------------------------
+-- Search and dimming
+---------------------------------------------------------------------------
+function Window:SetSearch(text)
+  self.searchText = text or ""
+  self.terms = Search.Parse(self.searchText)
+  if self.searchHint and not (self.searchBox and self.searchBox:HasFocus()) then
+    self.searchHint:SetShown(self.searchText == "")
+  end
+  self:ApplyDimAll()
+end
+
+function Window:Matches(key, bag)
+  local focus = self.hoverBag or self.filterBag
+  if focus ~= nil and bag ~= focus then return false end
+  return Search.Matches(self.model.slots[key], self.terms)
+end
+
+function Window:ApplyDim(key, b)
+  local bag = b.nyteBag
+  b:SetAlpha(self:Matches(key, bag) and 1 or DIM)
+end
+
+function Window:ApplyDimAll()
+  for key in pairs(self.shownKeys) do
+    local b = IB.buttons[key]
+    if b then self:ApplyDim(key, b) end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Layout and drawing
+---------------------------------------------------------------------------
 -- Lays out and redraws every slot.
 function Window:Refresh()
   local m, opts = self.model, self:Settings()
@@ -123,10 +415,21 @@ function Window:Refresh()
     end
   end
   self.shownKeys = keep
+  if self.filterBag ~= nil and not m.sizes[self.filterBag] then self.filterBag = nil end
+
+  local stripWidth = self:RefreshStrip(opts)
+  local stripH = opts.showBagStrip and STRIP_H or 0
+  self.strip:ClearAllPoints()
+  self.strip:SetPoint("TOPLEFT", EDGE, -TITLE_H)
+  self.strip:SetPoint("RIGHT", -EDGE, 0)
+  self.content:ClearAllPoints()
+  self.content:SetPoint("TOPLEFT", EDGE, -(TITLE_H + stripH))
   self.content:SetSize(math.max(width, 1), math.max(height, 1))
-  local minWidth = 160
-  self.frame:SetSize(math.max(width + 16, minWidth), height + TITLE_H + FOOTER_H + 8)
+
+  local minWidth = math.max(280, stripWidth)
+  self.frame:SetSize(math.max(width + 2 * EDGE, minWidth), height + TITLE_H + stripH + FOOTER_H + 6)
   self.dirty = false
+  self:ApplyDimAll()
   self:UpdateFooter()
 end
 
@@ -134,7 +437,10 @@ function Window:UpdateKeys(keys)
   local m, opts = self.model, self:Settings()
   for _, key in ipairs(keys) do
     local b = IB.buttons[key]
-    if b and self.shownKeys[key] then IB.Update(b, m.slots[key], opts) end
+    if b and self.shownKeys[key] then
+      IB.Update(b, m.slots[key], opts)
+      self:ApplyDim(key, b)
+    end
   end
   self:UpdateFooter()
 end
@@ -147,9 +453,28 @@ function Window:UpdateCooldowns()
   end
 end
 
+-- Free/total counts normal bags only (the keyring isn't general space).
 function Window:UpdateFooter()
-  local used, total = self.model:Counts()
-  self.footer:SetText(string.format("%d/%d", used, total))
+  local used, total = 0, 0
+  for _, bag in ipairs(self.model.bagList) do
+    if not API.IsKeyring(bag) then
+      local u, t = self.model:Counts(bag)
+      used, total = used + u, total + t
+    end
+  end
+  self.footer:SetText(string.format("%d/%d free", total - used, total))
+  if self.kind == "bags" then
+    self.money:SetText(Window.FormatMoney(API.Money()))
+    local parts = {}
+    for _, c in ipairs(API.BackpackCurrencies()) do
+      local icon = c.icon and ("|T" .. c.icon .. ":12:12:2:0|t") or ""
+      parts[#parts + 1] = tostring(c.quantity or "?") .. icon
+    end
+    self.currencies:SetText(table.concat(parts, "  "))
+  else
+    self.money:SetText("")
+    self.currencies:SetText("")
+  end
 end
 
 function Window:OnModelChange(keys, layoutChanged)
@@ -174,14 +499,32 @@ function Window:OnShow()
   if self.dirty or #m.order == 0 then
     if #m.order == 0 then m:ScanAll() end
     self:Refresh()
+  else
+    self:UpdateFooter()
   end
+  self:UpdateCombat()
   playSound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_OPEN)
   if self.onShow then self.onShow(self) end
 end
 
+-- Closing clears the search and the bag filter (like Blizzard's bags).
 function Window:OnHide()
+  if self.searchBox then
+    self.searchBox:ClearFocus()
+    if (self.searchBox:GetText() or "") ~= "" then self.searchBox:SetText("") end
+  end
+  self.filterBag, self.hoverBag = nil, nil
+  self:SetSearch("")
+  self:UpdateStripStates()
   playSound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_CLOSE)
   if self.onHide then self.onHide(self) end
+end
+
+-- Sort button off during combat.
+function Window:UpdateCombat()
+  if not self.sortButton then return end
+  local combat = InCombatLockdown and InCombatLockdown()
+  if combat then self.sortButton:Disable() else self.sortButton:Enable() end
 end
 
 function Window:Show() self.frame:Show() end

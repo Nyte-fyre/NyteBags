@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-11-30)
+Milestone 3: search, sort, footer, bag strip.
+- **Search box** in the title bar. Items that don't match are dimmed. Matches part of the name, type, subtype or equip slot (`cloth`, `potion`, `head`), and `ilvl>50` / `ilvl<=30` (also `>=`, `<`, `=`) for gear. Several words must all match. Closing the window clears it.
+- **Sort button**: the game's own Clean Up (`C_Container.SortBags`), so items move exactly as with Blizzard's button. Disabled during combat (the game can't move items then).
+- **Footer**: free/total slots (the keyring doesn't count), tracked currencies, and gold with coin icons. Updates when money or currencies change.
+- **Bag strip** under the title: one button per bag. Hover highlights that bag's slots, click shows only that bag, click again shows all. The key button shows or hides the keyring. The strip can be turned off (setting arrives with the settings tab).
+
 ## 0.2.0 (2026-11-30)
 Milestone 2: the bag window.
 - One window with every bag (backpack, four bags, reagent bag) in a flat grid, 12 columns. Flat Nyte style: dark fill, 1 px borders colored by item quality (grey for junk), stack counts, locked items greyed out, cooldown swipes, used/total slots in the footer.

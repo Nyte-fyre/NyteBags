@@ -290,6 +290,64 @@ function API.Money()
 end
 
 ---------------------------------------------------------------------------
+-- Sorting (the client's own sort; Forever has C_Container.SortBags and
+-- SortBankBags, so no custom sort is needed there)
+---------------------------------------------------------------------------
+local SortBagsFn = fn("C_Container.SortBags") or fn("SortBags")
+local SortBankFn = fn("C_Container.SortBankBags") or fn("SortBankBags")
+
+function API.CanSortBags() return SortBagsFn ~= nil end
+function API.CanSortBank() return SortBankFn ~= nil end
+
+-- true when the sort was started.
+function API.SortBags()
+  if not SortBagsFn then return false end
+  return (pcall(SortBagsFn))
+end
+
+function API.SortBank()
+  if not SortBankFn then return false end
+  return (pcall(SortBankFn))
+end
+
+---------------------------------------------------------------------------
+-- Footer: tracked currencies (the ones the player picked to show on the
+-- backpack). Each { name, quantity, icon }.
+---------------------------------------------------------------------------
+local BackpackCurrencyFn = fn("C_CurrencyInfo.GetBackpackCurrencyInfo")
+
+function API.BackpackCurrencies()
+  local list = {}
+  if not BackpackCurrencyFn then return list end
+  for i = 1, (tonumber(_G.MAX_WATCHED_TOKENS) or 3) do
+    local ok, info = pcall(BackpackCurrencyFn, i)
+    if not ok or type(info) ~= "table" then break end
+    local qty, icon = API.Plain(info.quantity), API.Plain(info.iconFileID)
+    if qty == nil and icon == nil then break end
+    list[#list + 1] = { name = API.Plain(info.name), quantity = qty, icon = icon }
+  end
+  return list
+end
+
+---------------------------------------------------------------------------
+-- Bag strip icons
+---------------------------------------------------------------------------
+local ContainerToInvFn = fn("C_Container.ContainerIDToInventoryID") or fn("ContainerIDToInventoryID")
+local InvTextureFn = fn("GetInventoryItemTexture")
+API.ICON_BACKPACK = "Interface\\Buttons\\Button-Backpack-Up"
+API.ICON_KEYRING = "Interface\\Icons\\INV_Misc_Key_03"
+API.ICON_EMPTY_BAG = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
+
+-- Icon of the bag equipped in a bag slot (nil when the slot is empty).
+function API.BagIcon(bag)
+  if bag == API.BACKPACK then return API.ICON_BACKPACK end
+  if API.IsKeyring(bag) then return API.ICON_KEYRING end
+  local inv = API.Plain(try(ContainerToInvFn, bag))
+  if type(inv) ~= "number" then return nil end
+  return API.Plain(try(InvTextureFn, "player", inv))
+end
+
+---------------------------------------------------------------------------
 -- Detection report
 ---------------------------------------------------------------------------
 -- Every function the later milestones might use (true/false in info.functions).
@@ -366,6 +424,7 @@ API.EVENTS = {
   "PLAYER_MONEY", "CURRENCY_DISPLAY_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE",
   "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
   "AUCTION_HOUSE_SHOW", "TRADE_SHOW", "TRADE_CLOSED", "USE_COMBINED_BAGS_CHANGED",
+  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
 }
 
 -- Namespaces whose full function list is saved (to spot anything unexpected).

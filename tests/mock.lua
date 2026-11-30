@@ -150,6 +150,7 @@ local function region(kind, name)
           if self.scripts.OnHide then self.scripts.OnHide(self) end
         end
       elseif k == "SetDesaturated" then self.desaturated = a[1]
+      elseif k == "SetAlpha" then self.alpha = a[1]
       elseif k == "SetID" then self.id = a[1]
       elseif k == "GetID" then return self.id or 0
       elseif k == "SetParent" then self.parent = a[1]
@@ -186,6 +187,7 @@ local function region(kind, name)
       elseif k == "GetRegions" then return unpack(self.regions or {})
       elseif k == "IsEnabled" then return not self.disabled
       elseif k == "Disable" then self.disabled = true
+      elseif k == "Enable" then self.disabled = false
       elseif k == "SetCooldown" then
         -- the client accepts secrets here
         self.cooldown = a
@@ -380,7 +382,9 @@ _G.C_Item = {
     local id = type(l) == "number" and l or tonumber(tostring(l):match("item:(%d+)"))
     local it = id and M.itemDB[id]
     if not it or M.uncached[id] then return nil end
-    return it[1], link(id), it[2], it[3], 1, "Type", "Sub", 20, it[7], 1000 + id, it[6], it[4], it[5], 0, 0, nil, false
+    local types = { [15] = "Miscellaneous", [7] = "Trade Goods", [2] = "Weapon", [4] = "Armor", [12] = "Quest" }
+    local subs = { [2589] = "Cloth", [2318] = "Leather", [19019] = "One-Handed Swords", [5179] = "Leather" }
+    return it[1], link(id), it[2], it[3], 1, types[it[4]] or "Misc", subs[id] or "Junk", 20, it[7], 1000 + id, it[6], it[4], it[5], 0, 0, nil, false
   end,
   GetItemInfoInstant = function(l) return 1, "Type", "Sub", "", 1, 0, 0 end,
   GetDetailedItemLevelInfo = function(l)
@@ -393,7 +397,16 @@ _G.C_NewItems = { IsNewItem = function(bag, slot) return bag == 0 and slot == 2 
 _G.C_EventUtils = { IsEventValid = function(ev)
   return ev ~= "PLAYERREAGENTBANKSLOTS_CHANGED" and ev ~= "ITEM_LOCKED" and ev ~= "ITEM_UNLOCKED"
 end }
-_G.GetMoney = function() return 123456 end
+_G.GetMoney = function() return M.money or 123456 end
+_G.INVTYPE_HAND = "Hands"
+_G.INVTYPE_WEAPONMAINHAND = "Main Hand"
+M.sorted = 0
+_G.C_Container.SortBags = function() M.sorted = M.sorted + 1 end
+_G.C_Container.ContainerIDToInventoryID = function(bag) if bag >= 1 and bag <= 5 then return 30 + bag end end
+_G.GetInventoryItemTexture = function(unit, inv) if inv == 31 or inv == 32 then return 133633 end end
+_G.C_CurrencyInfo = { GetBackpackCurrencyInfo = function(i)
+  if i == 1 then return { name = "Honor", quantity = 1500, iconFileID = 1455894 } end
+end }
 M.hooks = {}
 _G.hooksecurefunc = function(name, fn)
   local orig = _G[name]
