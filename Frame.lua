@@ -240,6 +240,41 @@ function Window:BuildFooter()
   self.currencies = nc:CreateText(self.frame, "", "small", "text")
   self.currencies:SetPoint("RIGHT", self.money, "LEFT", -12, 0)
   self.currencies:SetJustifyH("RIGHT")
+  if self.kind == "bags" then
+    local b = nc:CreateButton(self.frame, "Sell junk", function() if NB.Junk then NB.Junk.Sell("button") end end, 90)
+    b:SetHeight(16)
+    b:SetPoint("BOTTOMLEFT", EDGE, 4)
+    b:HookScript("OnEnter", function(btn)
+      if not GameTooltip or not NB.Junk then return end
+      local list, value = NB.Junk.Find()
+      GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+      GameTooltip:SetText("Sell junk")
+      GameTooltip:AddLine(string.format("Sells %d grey item%s for about %s.", #list, #list == 1 and "" or "s",
+        Window.FormatMoney(value)), 0.8, 0.8, 0.8, true)
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    b:Hide()
+    self.sellButton = b
+  end
+end
+
+-- "Sell junk (N)" while a vendor is open and there's junk; the slot count
+-- moves right of it.
+function Window:UpdateSellButton()
+  local b = self.sellButton
+  if not b then return end
+  local n = 0
+  if NB.Junk and NB.Junk.merchantOpen then n = #(NB.Junk.Find()) end
+  local show = n > 0
+  if show then b:SetLabel("Sell junk (" .. n .. ")") end
+  b:SetShown(show)
+  self.footer:ClearAllPoints()
+  if show then
+    self.footer:SetPoint("LEFT", b, "RIGHT", 8, 0)
+  else
+    self.footer:SetPoint("BOTTOMLEFT", EDGE, 7)
+  end
 end
 
 -- Per-bag parent frame: its ID is the bag, so the template's
@@ -270,6 +305,10 @@ function Window:Settings()
     showBagStrip = p.showBagStrip ~= false,
     categoryMode = p.categoryMode == true,
     collapseEmpty = p.collapseEmpty ~= false,
+    showItemLevel = p.showItemLevel ~= false,
+    showQuest = p.showQuest ~= false,
+    markJunk = p.markJunk ~= false,
+    showNew = p.showNew ~= false,
   }
 end
 
@@ -546,6 +585,7 @@ function Window:UpdateFooter()
     end
   end
   self.footer:SetText(string.format("%d/%d free", total - used, total))
+  self:UpdateSellButton()
   if self.kind == "bags" then
     self.money:SetText(Window.FormatMoney(API.Money()))
     local parts = {}
@@ -600,8 +640,23 @@ function Window:OnShow()
   if self.onShow then self.onShow(self) end
 end
 
--- Closing clears the search and the bag filter (like Blizzard's bags).
+-- Redraws the overlays of every shown slot (new-item flags changed).
+function Window:UpdateOverlays()
+  if not self.frame:IsShown() then return end
+  local opts = self:Settings()
+  for key in pairs(self.shownKeys) do
+    local b = IB.buttons[key]
+    if b then IB.UpdateOverlays(b, self.model.slots[key], opts) end
+  end
+end
+
+-- Closing clears the search, the bag filter and the new-item markers
+-- (like Blizzard's bags).
 function Window:OnHide()
+  for key in pairs(self.shownKeys) do
+    local b = IB.buttons[key]
+    if b then IB.ClearNew(b) end
+  end
   if self.searchBox then
     self.searchBox:ClearFocus()
     if (self.searchBox:GetText() or "") ~= "" then self.searchBox:SetText("") end

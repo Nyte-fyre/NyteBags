@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 (2026-11-30)
+Milestone 6: item overlays and selling junk.
+- **Item level** on weapons and armor (top left), in the item's quality color. Shirts and tabards (level 1) are left blank.
+- **Quest items** get a gold border; items that start a quest also show a gold **!**.
+- **Junk** (grey items worth money) shows a small coin and a dimmer icon.
+- **New items** are tinted in the Nyte accent color until you hover them or close the bags. This replaces Blizzard's glow that 0.3.2 turned off.
+- **Sell junk (N)** button in the bag footer while a vendor is open. It uses the game's own "sell all junk", which follows Blizzard's junk rules and any bags you marked as "don't sell junk", and reports what you earned. Not during combat.
+- Optional **automatic junk selling** when a vendor opens. Off by default; the switch arrives with the settings tab.
+- Each overlay can be turned off (settings tab in Milestone 7).
+
 ## 0.5.0 (2026-11-30)
 Milestone 5: categories.
 - **View** button in the title bar switches both windows between one grid and category sections: Equipment, Consumables, Trade Goods, Quest, your own categories, Misc, Keys, Junk, Empty. Each section has a header with its item count.

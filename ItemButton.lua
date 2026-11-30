@@ -75,6 +75,90 @@ local function styleButton(b)
     b.Count:SetPoint("BOTTOMRIGHT", -2, 2)
     b.Count:SetJustifyH("RIGHT")
   end
+
+  -- Nyte overlays, on a child frame above the cooldown swipe:
+  --   item level (top left), quest "!" (top right), junk coin (bottom left),
+  --   new-item tint (whole slot, accent, until hovered or the bags close)
+  local o = CreateFrame("Frame", nil, b)
+  o:SetAllPoints(b)
+  o:SetFrameLevel((b:GetFrameLevel() or 0) + 5)
+  if o.EnableMouse then o:EnableMouse(false) end
+  b.nyteOverlay = o
+  o.ilvl = nc:CreateText(o, "", s.fontSizeSmall, "text")
+  nc:StyleFont(o.ilvl, s.fontSizeSmall, "text", "OUTLINE")
+  o.ilvl:SetPoint("TOPLEFT", 2, -2)
+  o.quest = nc:CreateText(o, "!", s.fontSizeSection, "gold")
+  nc:StyleFont(o.quest, s.fontSizeSection, "gold", "OUTLINE")
+  o.quest:SetPoint("TOPRIGHT", -3, -1)
+  o.junk = o:CreateTexture(nil, "OVERLAY")
+  o.junk:SetTexture(IB.COIN_ICON)
+  o.junk:SetSize(12, 12)
+  o.junk:SetPoint("BOTTOMLEFT", 2, 2)
+  o.new = o:CreateTexture(nil, "ARTWORK")
+  o.new:SetTexture(FLAT)
+  o.new:SetPoint("TOPLEFT", 1, -1)
+  o.new:SetPoint("BOTTOMRIGHT", -1, 1)
+  local a = s.colors.accent
+  o.new:SetVertexColor(a[1], a[2], a[3], 0.28)
+  if o.new.SetBlendMode then o.new:SetBlendMode("ADD") end
+  o.ilvl:Hide()
+  o.quest:Hide()
+  o.junk:Hide()
+  o.new:Hide()
+end
+
+IB.COIN_ICON = "Interface\\MoneyFrame\\UI-GoldIcon"
+IB.JUNK_ALPHA = 0.55
+local GEAR = { [2] = true, [4] = true }
+
+-- Item level, quest, junk and new-item overlays for one slot.
+function IB.UpdateOverlays(b, rec, opts)
+  local o = b.nyteOverlay
+  if not o then return end
+  if not rec then
+    o.ilvl:Hide()
+    o.quest:Hide()
+    o.junk:Hide()
+    o.new:Hide()
+    b.nyteQuest, b.nyteJunk, b.nyteNew = nil, nil, nil
+    return
+  end
+  local nc = NC()
+  -- item level: weapons and armor above level 1 (shirts and tabards are 1)
+  local shown = false
+  if opts.showItemLevel ~= false then
+    local classID = API.ItemClass(rec.link or rec.itemID)
+    if GEAR[classID] then
+      local lvl = API.ItemLevel(rec.bag, rec.slot, rec.link)
+      if lvl and lvl > 1 then
+        o.ilvl:SetText(lvl)
+        local q = rec.quality
+        if type(q) == "number" and q >= 2 then
+          o.ilvl:SetTextColor(nc:QualityColor(q))
+        else
+          o.ilvl:SetTextColor(1, 1, 1)
+        end
+        shown = true
+      end
+    end
+  end
+  o.ilvl:SetShown(shown)
+  -- quest: "!" on items that start a quest, gold border on the rest
+  local q = opts.showQuest ~= false and API.QuestInfo(rec.bag, rec.slot) or nil
+  local startsQuest = q and q.questID ~= nil and not q.isActive
+  b.nyteQuest = q and (q.isQuestItem or q.questID ~= nil) or nil
+  o.quest:SetShown(startsQuest and true or false)
+  if b.nyteQuest then
+    local g = nc.style.colors.gold
+    NC():SetBorderColor(b, g[1], g[2], g[3], 1)
+  end
+  -- junk: grey items worth money get a coin and a dimmer icon
+  b.nyteJunk = opts.markJunk ~= false and rec.quality == 0 and not rec.noValue or nil
+  o.junk:SetShown(b.nyteJunk and true or false)
+  if b.icon then b.icon:SetAlpha(b.nyteJunk and IB.JUNK_ALPHA or 1) end
+  -- new item
+  b.nyteNew = opts.showNew ~= false and API.IsNewItem(rec.bag, rec.slot) or nil
+  o.new:SetShown(b.nyteNew and true or false)
 end
 
 -- The button for bag:slot, created on first use. holder: the per-bag frame.
@@ -98,6 +182,8 @@ function IB.Get(bag, slot, holder)
   b:HookScript("OnClick", function(btn, mouseButton)
     if NB.Categories then NB.Categories.OnItemClick(btn, mouseButton) end
   end)
+  -- Blizzard's OnEnter clears the item's "new" flag; drop our marker too.
+  b:HookScript("OnEnter", function(btn) IB.ClearNew(btn) end)
   buttons[key] = b
   return b
 end
@@ -148,7 +234,16 @@ function IB.Update(b, rec, opts)
     setBorder(b, c[1], c[2], c[3])
     if b.SetHasItem then pcall(b.SetHasItem, b, false) end
   end
+  IB.UpdateOverlays(b, rec, opts)
   IB.UpdateCooldown(b, rec ~= nil)
+end
+
+-- The item stops being "new" (hovered, or the bags closed).
+function IB.ClearNew(b)
+  if not b.nyteNew then return end
+  API.RemoveNewItem(b.nyteBag, b.nyteSlot)
+  b.nyteNew = nil
+  if b.nyteOverlay then b.nyteOverlay.new:Hide() end
 end
 
 -- Cooldown swipe. Values may be secret on this client: they go straight to

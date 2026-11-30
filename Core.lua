@@ -36,6 +36,11 @@ local DEFAULTS = {
   collapseEmpty = true,     -- categories: one empty slot per bag kind, with the count
   categoryOverrides = {},   -- [itemID] = category name (Alt + right-click)
   customCategories = {},    -- the player's own category names
+  showItemLevel = true,     -- item level on weapons and armor
+  showQuest = true,         -- quest items: gold border, "!" if it starts a quest
+  markJunk = true,          -- grey items: coin icon, dimmer
+  showNew = true,           -- newly looted items tinted until hovered
+  autoSellJunk = false,     -- sell grey items when a vendor opens
 }
 
 -- One grid <-> category sections, for both windows.
@@ -538,6 +543,9 @@ handlers.ITEM_LOCK_CHANGED = function(bag, slot)
   markDirty(bag)
   queueFlush()
 end
+handlers.BAG_NEW_ITEMS_UPDATED = function()
+  if NB.window then NB.window:UpdateOverlays() end
+end
 handlers.BAG_UPDATE_COOLDOWN = function()
   if NB.window then NB.window:UpdateCooldowns() end
   if NB.bankWindow then NB.bankWindow:UpdateCooldowns() end
@@ -562,7 +570,12 @@ end
 local function updateFooter()
   if NB.window and NB.window:IsShown() then NB.window:UpdateFooter() end
 end
-handlers.PLAYER_MONEY = updateFooter
+handlers.PLAYER_MONEY = function()
+  if NB.Junk then NB.Junk.OnMoney() end
+  updateFooter()
+end
+handlers.MERCHANT_SHOW = function() if NB.Junk then NB.Junk.MerchantShow() end end
+handlers.MERCHANT_CLOSED = function() if NB.Junk then NB.Junk.MerchantClosed() end end
 handlers.CURRENCY_DISPLAY_UPDATE = updateFooter
 handlers.PLAYER_REGEN_DISABLED = function()
   if NB.window then NB.window:UpdateCombat() end

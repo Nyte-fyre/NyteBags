@@ -341,6 +341,7 @@ M.itemDB = {
   [5179] = { "Moss-covered Gauntlets", 2, 18, 4, 2, 120, "INVTYPE_HAND" },
   [2318] = { "Light Leather", 1, 10, 7, 6, 15, "" },
   [5523] = { "Quest Thing", 1, 1, 12, 0, 0, "" },
+  [7000] = { "Strange Letter", 1, 1, 15, 0, 0, "" },
 }
 M.uncached = { [5179] = true }  -- GetItemInfo returns nil until requested + event
 local function link(id)
@@ -375,6 +376,7 @@ _G.C_Container = {
   GetContainerItemQuestInfo = function(bag, slot)
     local c = M.contents[bag .. ":" .. slot]
     if c and c[1] == 5523 then return { isQuestItem = true, questID = 123, isActive = true } end
+    if c and c[1] == 7000 then return { isQuestItem = false, questID = 456, isActive = false } end
     return { isQuestItem = false }
   end,
   GetContainerItemCooldown = function() return 0, 0, 1 end,
@@ -403,17 +405,34 @@ _G.C_Item = {
   end,
   RequestLoadItemDataByID = function(id) M.requested = M.requested or {} M.requested[id] = true end,
 }
-_G.C_NewItems = { IsNewItem = function(bag, slot) return bag == 0 and slot == 2 end }
+M.newItems = { ["0:2"] = true }
+_G.C_NewItems = {
+  IsNewItem = function(bag, slot) return M.newItems[bag .. ":" .. slot] == true end,
+  RemoveNewItem = function(bag, slot) M.newItems[bag .. ":" .. slot] = nil end,
+}
 _G.C_EventUtils = { IsEventValid = function(ev)
   return ev ~= "PLAYERREAGENTBANKSLOTS_CHANGED" and ev ~= "ITEM_LOCKED" and ev ~= "ITEM_UNLOCKED"
 end }
 _G.GetMoney = function() return M.money or 123456 end
+-- Vendor: SellAllJunkItems removes every grey item worth money and pays for it.
+M.junkSells, M.used = 0, {}
+_G.C_MerchantFrame = { SellAllJunkItems = function()
+  M.junkSells = M.junkSells + 1
+  for key, c in pairs(M.contents) do
+    local it = M.itemDB[c[1]]
+    if it[2] == 0 and it[6] > 0 then
+      M.money = (M.money or 123456) + it[6] * c[2]
+      M.contents[key] = nil
+    end
+  end
+end }
 M.alt = false
 _G.IsAltKeyDown = function() return M.alt end
 _G.INVTYPE_HAND = "Hands"
 _G.INVTYPE_WEAPONMAINHAND = "Main Hand"
 M.sorted = 0
 _G.C_Container.SortBags = function() M.sorted = M.sorted + 1 end
+_G.C_Container.UseContainerItem = function(bag, slot) M.used[#M.used + 1] = bag .. ":" .. slot end
 _G.C_Container.ContainerIDToInventoryID = function(bag) if bag >= 1 and bag <= 5 then return 30 + bag end end
 _G.GetInventoryItemTexture = function(unit, inv) if inv == 31 or inv == 32 then return 133633 end end
 _G.C_CurrencyInfo = { GetBackpackCurrencyInfo = function(i)

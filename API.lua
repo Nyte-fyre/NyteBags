@@ -234,6 +234,11 @@ function API.IsNewItem(bag, slot)
   return API.Plain(try(IsNewItemFn, bag, slot)) == true
 end
 
+local RemoveNewItemFn = fn("C_NewItems.RemoveNewItem")
+function API.RemoveNewItem(bag, slot)
+  if RemoveNewItemFn then pcall(RemoveNewItemFn, bag, slot) end
+end
+
 ---------------------------------------------------------------------------
 -- Item data (may be uncached right after login; API.RequestItem asks the
 -- client to load it and Core refreshes on GET_ITEM_INFO_RECEIVED).

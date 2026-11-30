@@ -72,6 +72,8 @@ def main():
     for si, s in enumerate(db.get("sessions", []), 1):
         lines.append(f"# session {si}: {s.get('started')} v{s.get('version')}")
         lines.append(f"bank slots read away from the bank at login: {s.get('bankSlotsAtLogin')}")
+        if s.get("junkSales"):
+            lines.append(f"junk sales: {s.get('junkSales')}")
         if s.get("bankCheck"):
             lines.append(f"bank check: {s.get('bankCheck')}")
         if s.get("buttonCheck"):
