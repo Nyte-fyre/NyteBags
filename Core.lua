@@ -629,6 +629,7 @@ local COMMANDS = {
   { "", "open or close the bags (same as B)" },
   { "dump", "list every item in your bags, keyring and bank (also saved to the session log)" },
   { "dump bags|bank|keyring", "just one of them" },
+  { "config", "open the Bags settings (also in /nyte)" },
   { "categories", "list your own categories" },
   { "removecategory Name", "delete one of your categories (its items go back to automatic)" },
   { "api", "what this client's bag API supports" },
@@ -672,6 +673,8 @@ local function onSlash(msg)
       return
     end
     NB.Dump(which)
+  elseif cmd == "config" or cmd == "options" or cmd == "settings" then
+    if NB.NC then NB.NC:OpenSettings("bags") end
   elseif cmd == "categories" then
     local list = NB.Categories.Customs()
     chat(#list == 0 and "no categories of your own yet (Alt + right-click an item to make one)."
@@ -728,6 +731,7 @@ local function start(NC)
   NC:RegisterMover(NB.window.frame, "bags:main", { "BOTTOMRIGHT", -20, 20 }, "Bags", NB.db)
   NB.Bank.Setup(NC)
   NB.Junk.Setup()
+  NB.Options.Register(NC)
   if NB.db.RegisterCallback then
     -- profile switched / copied / reset: re-read db.profile (a new table on a switch)
     NB.db:RegisterCallback(function()

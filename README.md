@@ -2,14 +2,21 @@
 
 One combined bag and bank window in the Nyte look, for WoW: Forever. Part of the Nyte UI suite (Nyte Frames, Nyte Bars, Nyte Lyte); styling, settings, movers and profiles come from the embedded NyteCore.
 
-Status: early development. Version 0.6.0 has the combined bag window (search, sorting, bag strip, gold), the bank window, category sections, item overlays and junk selling; the settings tab comes next.
+## Features
+- All your bags in one window, and the bank in a second one that opens with the banker. B, the bag bar, vendors, the mailbox and the bank all open Nyte Bags.
+- Blizzard's own item buttons, so using, splitting, dragging, linking, equipping and selling work as usual, in and out of combat.
+- Search by name, type, slot or item level (`ilvl>50`), the game's own sort, a bag strip to show one bag at a time, the keyring, free slots, currencies and gold.
+- One grid or category sections (Equipment, Consumables, Trade Goods, Quest, your own, Misc, Keys, Junk), with Alt + right-click to choose an item's category.
+- Item level, quest, junk and new-item markers, and Sell junk at vendors (optionally automatic).
+- Settings in the shared Nyte window; profiles, import and export through NyteCore.
 
 ## Commands
 - `/nytebags` opens or closes the bags (same as B)
-- `/nytebags dump` lists every item in your bags, keyring and bank
-- `/nytebags api` shows what the client's bag API supports
+- `/nytebags config` opens the Bags settings (also under `/nyte`)
 - `/nytebags categories` and `/nytebags removecategory Name` manage your own categories
 - Alt + right-click an item to choose its category
-- `/nyte` opens the shared Nyte settings window
+
+## Not in version 1
+Guild bank, other characters' or offline inventory, auction house integration, item counts across characters in tooltips, transmog or collection markers, and the account (warband) bank tabs. The bank window's **Default** button shows Blizzard's bank for anything it doesn't cover, such as buying bank slots or the account bank.
 
 MIT licensed.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 (2026-11-30)
+Milestone 7: settings. All v1 milestones are built.
+- **Bags tab** in the shared Nyte settings window (`/nyte`, or `/nytebags config`):
+  - Layout: columns, item size, spacing, scale, opacity.
+  - View: one grid or categories, collapse empty slots, bag buttons under the title, quality-colored borders.
+  - Item overlays: item level, quest items, junk coin, new-item tint, each on or off.
+  - Vendor: sell junk automatically (off by default).
+  - Your categories: list with Delete, and "Reset item choices" (asks for a second click).
+  - Windows: "Move windows" unlocks NyteCore's movers for the bag and bank windows; "Reset positions" (second click) puts them back.
+- Positions and settings are saved per profile. NyteCore's Profiles tab switches, copies, imports and exports them, and both windows follow a profile switch at once.
+
 ## 0.6.1 (2026-11-30)
 - Fixed: the Sell junk button didn't appear for the player at a vendor in 0.6.0 (the exact cause isn't known: the 0.6.0 log didn't record the button). The button now asks Blizzard's vendor window whether it's open, and checks again when that window shows and a moment later. Auto-sell waits for the vendor window too. Confirmed in game: button shown with 1 junk item, sold through SellAllJunkItems, hidden afterwards.
 - The session log records the order of vendor events and each time the Sell junk button shows or hides, with how many junk items it found and how many grey items sell for nothing.
