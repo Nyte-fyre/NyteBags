@@ -72,6 +72,8 @@ def main():
     for si, s in enumerate(db.get("sessions", []), 1):
         lines.append(f"# session {si}: {s.get('started')} v{s.get('version')}")
         lines.append(f"bank slots read away from the bank at login: {s.get('bankSlotsAtLogin')}")
+        if s.get("buttonCheck"):
+            lines.append(f"item button check: {s.get('buttonCheck')}")
         lines.append("")
         table(lines, "Blizzard bag calls", s.get("hooks"))
         lines.append("### bag call log")
