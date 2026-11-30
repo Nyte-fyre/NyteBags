@@ -125,7 +125,7 @@ function Window.New(model, opts)
   nc:StyleFrame(f)
 
   local w = setmetatable({ frame = f, model = model, kind = opts.kind, holders = {}, shownKeys = {},
-    dirty = true, terms = {}, stripButtons = {} }, Window)
+    dirty = true, terms = {}, stripButtons = {}, headers = {}, keySection = {} }, Window)
   f.nyteWindow = w
 
   -- title bar
@@ -137,6 +137,7 @@ function Window.New(model, opts)
   close:SetPoint("TOPRIGHT", -4, -4)
   w.closeButton = close
   w:BuildSortButton()
+  w:BuildViewButton()
   w:BuildSearch()
 
   -- bag strip, slots, footer
@@ -173,12 +174,32 @@ function Window:BuildSortButton()
   self.sortButton = b
 end
 
+-- Flat grid <-> category sections (one setting for both windows).
+function Window:BuildViewButton()
+  local nc = NC()
+  local b = nc:CreateButton(self.frame, "View", function()
+    if NB.SetCategoryMode then NB.SetCategoryMode(not profile().categoryMode) end
+  end, 40)
+  b:SetHeight(18)
+  b:SetPoint("RIGHT", self.sortButton, "LEFT", -4, 0)
+  b:HookScript("OnEnter", function(btn)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+    GameTooltip:SetText(profile().categoryMode and "Showing categories" or "Showing one grid")
+    GameTooltip:AddLine("Click to switch between one grid and category sections.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Alt + right-click an item to choose its category.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  self.viewButton = b
+end
+
 function Window:BuildSearch()
   local nc = NC()
   local holder = CreateFrame("Frame", nil, self.frame)
   holder:SetHeight(18)
   holder:SetPoint("LEFT", self.title, "RIGHT", 10, 0)
-  holder:SetPoint("RIGHT", self.sortButton, "LEFT", -6, 0)
+  holder:SetPoint("RIGHT", self.viewButton, "LEFT", -6, 0)
   nc:StyleFrame(holder, { bg = "bgAlt" })
   local e = CreateFrame("EditBox", (self.frame:GetName() or "NyteBagsWindow") .. "Search", holder)
   e:SetPoint("TOPLEFT", 1, -1)
@@ -247,6 +268,8 @@ function Window:Settings()
     spacing = p.spacing or 4,
     qualityBorders = p.qualityBorders ~= false,
     showBagStrip = p.showBagStrip ~= false,
+    categoryMode = p.categoryMode == true,
+    collapseEmpty = p.collapseEmpty ~= false,
   }
 end
 
@@ -392,12 +415,71 @@ end
 ---------------------------------------------------------------------------
 -- Layout and drawing
 ---------------------------------------------------------------------------
+-- Section headers (a pool of font strings on the content frame).
+function Window:Header(i)
+  local h = self.headers[i]
+  if not h then
+    h = NC():CreateText(self.content, "", "small", "accent")
+    self.headers[i] = h
+  end
+  return h
+end
+
+-- Free-slot count drawn on the one empty slot that stands for all of them.
+local function setEmptyCount(b, n)
+  if n then
+    if not b.nyteEmptyCount then
+      b.nyteEmptyCount = NC():CreateText(b, "", "small", "textDim")
+      b.nyteEmptyCount:SetPoint("CENTER")
+    end
+    b.nyteEmptyCount:SetText(n)
+    b.nyteEmptyCount:Show()
+  elseif b.nyteEmptyCount then
+    b.nyteEmptyCount:Hide()
+  end
+end
+
 -- Lays out and redraws every slot.
 function Window:Refresh()
   local m, opts = self.model, self:Settings()
-  local pos, width, height = Layout.Flat(m.order, opts)
+  local Cat = NB.Categories
+  local keys, pos, width, height, headers, emptyCounts
+  if opts.categoryMode and Cat then
+    local sections = Cat.Sections(m, opts.collapseEmpty)
+    pos, headers, width, height = Layout.Sections(sections, opts)
+    keys, emptyCounts = {}, {}
+    for _, s in ipairs(sections) do
+      for _, key in ipairs(s.keys) do keys[#keys + 1] = key end
+      if s.emptyCounts then
+        local total = 0
+        for key, n in pairs(s.emptyCounts) do
+          emptyCounts[key] = n
+          total = total + n
+        end
+        for _, h in ipairs(headers) do if h.name == s.name then h.count = total end end
+      end
+    end
+    self.keySection = {}
+    for _, key in ipairs(m.order) do self.keySection[key] = Cat.Of(m.slots[key]) end
+  else
+    keys = m.order
+    pos, width, height = Layout.Flat(keys, opts)
+    headers, emptyCounts = {}, {}
+    self.keySection = {}
+  end
+  self.categoryLayout = opts.categoryMode and Cat ~= nil
+
+  for i, hd in ipairs(headers) do
+    local h = self:Header(i)
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, hd.y - 2)
+    h:SetText(hd.name .. "  |cff888888" .. hd.count .. "|r")
+    h:Show()
+  end
+  for i = #headers + 1, #self.headers do self.headers[i]:Hide() end
+
   local keep = {}
-  for _, key in ipairs(m.order) do
+  for _, key in ipairs(keys) do
     local bag, slot = splitKey(key)
     local b = IB.Get(bag, slot, self:Holder(bag))
     IB.SetSize(b, opts.size)
@@ -405,6 +487,7 @@ function Window:Refresh()
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", self.content, "TOPLEFT", p[1], p[2])
     IB.Update(b, m.slots[key], opts)
+    setEmptyCount(b, emptyCounts[key])
     b:Show()
     keep[key] = true
   end
@@ -426,7 +509,7 @@ function Window:Refresh()
   self.content:SetPoint("TOPLEFT", EDGE, -(TITLE_H + stripH))
   self.content:SetSize(math.max(width, 1), math.max(height, 1))
 
-  local minWidth = math.max(280, stripWidth)
+  local minWidth = math.max(320, stripWidth)
   self.frame:SetSize(math.max(width + 2 * EDGE, minWidth), height + TITLE_H + stripH + FOOTER_H + 6)
   self.dirty = false
   self:ApplyDimAll()
@@ -484,9 +567,19 @@ function Window:OnModelChange(keys, layoutChanged)
   end
   if layoutChanged or self.dirty then
     self:Refresh()
-  elseif #keys > 0 then
-    self:UpdateKeys(keys)
+    return
   end
+  -- Categories: a slot whose item moved to another section (or emptied /
+  -- filled) changes the layout; anything else redraws in place.
+  if self.categoryLayout and NB.Categories then
+    for _, key in ipairs(keys) do
+      if NB.Categories.Of(self.model.slots[key]) ~= self.keySection[key] then
+        self:Refresh()
+        return
+      end
+    end
+  end
+  if #keys > 0 then self:UpdateKeys(keys) end
 end
 
 local function playSound(id)

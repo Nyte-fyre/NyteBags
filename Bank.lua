@@ -62,7 +62,7 @@ function Bank.Setup(NC)
   end
   local default = NC:CreateButton(w.frame, "Default", function() Bank.ToggleBlizzard() end, 56)
   default:SetHeight(18)
-  default:SetPoint("RIGHT", w.sortButton, "LEFT", -4, 0)
+  default:SetPoint("RIGHT", w.viewButton, "LEFT", -4, 0)
   default:HookScript("OnEnter", function(btn)
     if not GameTooltip then return end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")

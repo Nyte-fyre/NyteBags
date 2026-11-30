@@ -32,7 +32,21 @@ local DEFAULTS = {
   alpha = 1,
   qualityBorders = true,
   showBagStrip = true,
+  categoryMode = false,     -- false: one grid; true: category sections
+  collapseEmpty = true,     -- categories: one empty slot per bag kind, with the count
+  categoryOverrides = {},   -- [itemID] = category name (Alt + right-click)
+  customCategories = {},    -- the player's own category names
 }
+
+-- One grid <-> category sections, for both windows.
+function NB.SetCategoryMode(on)
+  if not NB.db then return end
+  NB.db.profile.categoryMode = on and true or false
+  if NB.Categories then NB.Categories.HideMenu() end
+  for _, w in ipairs({ NB.window, NB.bankWindow }) do
+    if w then w:ApplySettings() end
+  end
+end
 NB.DEFAULTS = DEFAULTS
 
 local GREEN, RED, GRAY, GOLD = "|cff9be070", "|cffff6060", "|cff888888", "|cffffd060"
@@ -486,6 +500,7 @@ end
 -- Window closed (x, Escape, any path): forget who opened it, drop the keyring.
 local function onBagsHidden()
   Takeover.opener = nil
+  if NB.Categories then NB.Categories.HideMenu() end
   if NB.keyringOpen then setKeyring(false) end
 end
 
@@ -601,6 +616,8 @@ local COMMANDS = {
   { "", "open or close the bags (same as B)" },
   { "dump", "list every item in your bags, keyring and bank (also saved to the session log)" },
   { "dump bags|bank|keyring", "just one of them" },
+  { "categories", "list your own categories" },
+  { "removecategory Name", "delete one of your categories (its items go back to automatic)" },
   { "api", "what this client's bag API supports" },
   { "log", "what this session has recorded so far" },
   { "errors", "list errors caught this session" },
@@ -642,6 +659,23 @@ local function onSlash(msg)
       return
     end
     NB.Dump(which)
+  elseif cmd == "categories" then
+    local list = NB.Categories.Customs()
+    chat(#list == 0 and "no categories of your own yet (Alt + right-click an item to make one)."
+      or ("your categories: " .. table.concat(list, ", ")))
+  elseif cmd == "removecategory" then
+    -- the name keeps its capitals: take it from the original text
+    local name = (msg or ""):match("^%s*%S+%s+(.-)%s*$") or ""
+    local match
+    for _, n in ipairs(NB.Categories.Customs()) do
+      if string.lower(n) == string.lower(name) then match = n end
+    end
+    if match and NB.Categories.RemoveCustom(match) then
+      NB.Categories.Relayout()
+      chat("removed the category " .. match .. ".")
+    else
+      chat("no category of yours called \"" .. name .. "\". /nytebags categories lists them.")
+    end
   elseif cmd == "api" then
     NB.PrintApi()
   elseif cmd == "log" then

@@ -93,6 +93,11 @@ function IB.Get(bag, slot, holder)
   b.nyteBag = bag
   b.nyteSlot = slot
   styleButton(b)
+  -- Runs after Blizzard's own click code (a hook, not a replacement): Alt +
+  -- right-click opens the category menu; Blizzard does nothing for it.
+  b:HookScript("OnClick", function(btn, mouseButton)
+    if NB.Categories then NB.Categories.OnItemClick(btn, mouseButton) end
+  end)
   buttons[key] = b
   return b
 end

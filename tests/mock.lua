@@ -391,7 +391,12 @@ _G.C_Item = {
     local subs = { [2589] = "Cloth", [2318] = "Leather", [19019] = "One-Handed Swords", [5179] = "Leather" }
     return it[1], link(id), it[2], it[3], 1, types[it[4]] or "Misc", subs[id] or "Junk", 20, it[7], 1000 + id, it[6], it[4], it[5], 0, 0, nil, false
   end,
-  GetItemInfoInstant = function(l) return 1, "Type", "Sub", "", 1, 0, 0 end,
+  GetItemInfoInstant = function(l)
+    local id = type(l) == "number" and l or tonumber(tostring(l):match("item:(%d+)"))
+    local it = id and M.itemDB[id]
+    if not it then return nil end
+    return id, "Type", "Sub", it[7], 1000 + id, it[4], it[5]
+  end,
   GetDetailedItemLevelInfo = function(l)
     local id = tonumber(tostring(l):match("item:(%d+)"))
     return id and M.itemDB[id] and M.itemDB[id][3]
@@ -403,6 +408,8 @@ _G.C_EventUtils = { IsEventValid = function(ev)
   return ev ~= "PLAYERREAGENTBANKSLOTS_CHANGED" and ev ~= "ITEM_LOCKED" and ev ~= "ITEM_UNLOCKED"
 end }
 _G.GetMoney = function() return M.money or 123456 end
+M.alt = false
+_G.IsAltKeyDown = function() return M.alt end
 _G.INVTYPE_HAND = "Hands"
 _G.INVTYPE_WEAPONMAINHAND = "Main Hand"
 M.sorted = 0

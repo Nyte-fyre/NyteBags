@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (2026-11-30)
+Milestone 5: categories.
+- **View** button in the title bar switches both windows between one grid and category sections: Equipment, Consumables, Trade Goods, Quest, your own categories, Misc, Keys, Junk, Empty. Each section has a header with its item count.
+- Empty slots collapse to one slot per bag kind (normal bags, reagent bag) showing how many are free; drop an item on it as usual. The rest stay hidden until needed.
+- **Alt + right-click** an item to pick its category, go back to Automatic, or type a new category name. The choice applies to every stack of that item and is saved in your profile. A plain right-click still uses, sells or deposits as normal.
+- `/nytebags categories` lists your own categories and `/nytebags removecategory Name` deletes one (its items go back to automatic). The settings tab in Milestone 7 will do this too.
+- A button never changes which bag and slot it stands for; categories only move where it's drawn.
+
 ## 0.4.1 (2026-11-30)
 After the Milestone 4 in-game run (no errors, empty taint log; Blizzard's bank stayed open behind the Nyte bank with its deposit target set).
 - The bank also opens and closes from the banker interaction itself. This client reports the banker as CharacterBanker (67), not Banker (8); before, only BANKFRAME_OPENED opened it.
