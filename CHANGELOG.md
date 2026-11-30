@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-11-30)
+Milestone 4: the bank window.
+- A Nyte bank window opens with the bank and closes when you leave, with the same grid, borders, search, sort (the game's bank Clean Up), bag strip and free-slot footer as the bags. Your bags open next to it.
+- Bank slots are Blizzard's own item buttons, so right-click moves items between bank and bags, and dragging, splitting and linking work as usual.
+- Blizzard's bank window stays open behind the scenes but is invisible and off screen. Right-click deposits depend on it, so it isn't closed or changed. The **Default** button shows it again, for buying bank slots or bags, the account bank, or depositing gold.
+- The x or Escape on the bank window ends the bank visit, like closing Blizzard's bank.
+
 ## 0.3.2 (2026-11-30)
 - Fixed: every item showed a blue glow after logging in or reloading, until you hovered it. Blizzard's item button comes with a store-item highlight switched on, and Blizzard's bags hide it each time they draw a slot. Nyte Bags now hides it (and the new-item glow) when it creates each button. A proper new-item marker is part of Milestone 6.
 

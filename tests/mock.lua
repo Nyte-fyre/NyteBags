@@ -143,14 +143,17 @@ local function region(kind, name)
         if not self.shown then
           self.shown = true
           if self.scripts.OnShow then self.scripts.OnShow(self) end
+          for _, h in ipairs(self.hooks.OnShow or {}) do h(self) end
         end
       elseif k == "Hide" then
         if self.shown then
           self.shown = false
           if self.scripts.OnHide then self.scripts.OnHide(self) end
+          for _, h in ipairs(self.hooks.OnHide or {}) do h(self) end
         end
       elseif k == "SetDesaturated" then self.desaturated = a[1]
       elseif k == "SetAlpha" then self.alpha = a[1]
+      elseif k == "SetTexture" then self.texture = a[1]
       elseif k == "SetID" then self.id = a[1]
       elseif k == "GetID" then return self.id or 0
       elseif k == "SetParent" then self.parent = a[1]
@@ -425,7 +428,35 @@ for _, name in ipairs({ "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleB
   end
 end
 CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent)
-CreateFrame("Frame", "BankFrame", UIParent)
+-- Blizzard's BankFrame as on retail: OnShow opens the bags, OnHide closes
+-- them and ends the interaction; it starts hidden.
+local bankFrame = CreateFrame("Frame", "BankFrame", UIParent)
+bankFrame.shown = false
+bankFrame.scripts.OnShow = function(self) OpenAllBags(self) end
+bankFrame.scripts.OnHide = function(self) CloseAllBags(self) C_Bank.CloseBankFrame() end
+bankFrame.GetActiveBankType = function() return 0 end
+M.bankCloses = 0
+_G.C_Bank = { CloseBankFrame = function() M.bankCloses = M.bankCloses + 1 end }
+M.bankSorted = 0
+_G.C_Container.SortBankBags = function() M.bankSorted = M.bankSorted + 1 end
+_G.UpdateUIPanelPositions = function(frame)
+  -- Blizzard re-anchoring its panels
+  bankFrame:ClearAllPoints()
+  bankFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+end
+-- The server opening / closing the bank: event + Blizzard showing its frame.
+function M.openBank()
+  M.atBank = true
+  M.fire("BANKFRAME_OPENED")
+  M.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 8)
+  bankFrame:Show()
+end
+function M.closeBank()
+  M.fire("BANKFRAME_CLOSED")
+  M.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 8)
+  bankFrame:Hide()
+  M.atBank = false
+end
 _G.C_XMLUtil.GetTemplateInfo = function(n)
   if n == "ContainerFrameItemButtonTemplate" or n == "ItemButtonTemplate" then return { type = "ItemButton" } end
 end

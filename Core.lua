@@ -502,10 +502,14 @@ local function bankOpened(how)
   if e.total == 0 then
     chat("bank opened but no bank slots were readable (" .. how .. "). /nytebags dump bank to retry.")
   end
+  if NB.Bank then NB.Bank.Opened() end
 end
 
 local function bankClosed()
+  if not NB.bank.available then return end
+  -- unavailable first, so hiding the window doesn't try to close the bank again
   NB.bank.available = false
+  if NB.Bank then NB.Bank.Closed() end
 end
 
 local handlers = {}
@@ -521,6 +525,7 @@ handlers.ITEM_LOCK_CHANGED = function(bag, slot)
 end
 handlers.BAG_UPDATE_COOLDOWN = function()
   if NB.window then NB.window:UpdateCooldowns() end
+  if NB.bankWindow then NB.bankWindow:UpdateCooldowns() end
 end
 handlers.PLAYERBANKSLOTS_CHANGED = function()
   if NB.bank.available then NB.bank:MarkAllDirty() queueFlush() end
@@ -544,7 +549,10 @@ local function updateFooter()
 end
 handlers.PLAYER_MONEY = updateFooter
 handlers.CURRENCY_DISPLAY_UPDATE = updateFooter
-handlers.PLAYER_REGEN_DISABLED = function() if NB.window then NB.window:UpdateCombat() end end
+handlers.PLAYER_REGEN_DISABLED = function()
+  if NB.window then NB.window:UpdateCombat() end
+  if NB.bankWindow then NB.bankWindow:UpdateCombat() end
+end
 handlers.PLAYER_REGEN_ENABLED = handlers.PLAYER_REGEN_DISABLED
 handlers[BANK_OPEN] = function() bankOpened("BANKFRAME_OPENED") end
 handlers[BANK_CLOSE] = function() bankClosed() end
@@ -666,9 +674,13 @@ local function start(NC)
   NB.window.onHide = onBagsHidden
   NB.window.onShow = function() pcall(checkButtons) end
   NC:RegisterMover(NB.window.frame, "bags:main", { "BOTTOMRIGHT", -20, 20 }, "Bags", NB.db)
+  NB.Bank.Setup(NC)
   if NB.db.RegisterCallback then
     -- profile switched / copied / reset: re-read db.profile (a new table on a switch)
-    NB.db:RegisterCallback(function() NB.window:ApplySettings() end)
+    NB.db:RegisterCallback(function()
+      NB.window:ApplySettings()
+      NB.bankWindow:ApplySettings()
+    end)
   end
   Takeover.Install()
   NC:AfterCombat(function()

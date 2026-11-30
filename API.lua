@@ -310,6 +310,12 @@ function API.SortBank()
   return (pcall(SortBankFn))
 end
 
+-- Ends the bank interaction (the server then sends BANKFRAME_CLOSED).
+local CloseBankFn = fn("C_Bank.CloseBankFrame") or fn("CloseBankFrame")
+function API.CloseBank()
+  if CloseBankFn then pcall(CloseBankFn) end
+end
+
 ---------------------------------------------------------------------------
 -- Footer: tracked currencies (the ones the player picked to show on the
 -- backpack). Each { name, quantity, icon }.
@@ -338,9 +344,15 @@ API.ICON_BACKPACK = "Interface\\Buttons\\Button-Backpack-Up"
 API.ICON_KEYRING = "Interface\\Icons\\INV_Misc_Key_03"
 API.ICON_EMPTY_BAG = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
 
+API.ICON_BANK = "Interface\\Icons\\INV_Box_02"
+-- The bank's own slots: the first bank container (tab 6 on Forever, which
+-- holds the 48 main slots; 7-10 are the bank bags).
+API.BANK_MAIN = bankBags[1]
+
 -- Icon of the bag equipped in a bag slot (nil when the slot is empty).
 function API.BagIcon(bag)
   if bag == API.BACKPACK then return API.ICON_BACKPACK end
+  if API.BANK_MAIN ~= nil and bag == API.BANK_MAIN then return API.ICON_BANK end
   if API.IsKeyring(bag) then return API.ICON_KEYRING end
   local inv = API.Plain(try(ContainerToInvFn, bag))
   if type(inv) ~= "number" then return nil end
