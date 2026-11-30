@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 (2026-11-30)
+After the Milestone 3 in-game run (no errors, empty taint log).
+- Locks on equipped gear (the game sends those with one argument) no longer trigger a bag rescan. A sort fired about 390 of them.
+
 ## 0.3.0 (2026-11-30)
 Milestone 3: search, sort, footer, bag strip.
 - **Search box** in the title bar. Items that don't match are dimmed. Matches part of the name, type, subtype or equip slot (`cloth`, `potion`, `head`), and `ilvl>50` / `ilvl<=30` (also `>=`, `<`, `=`) for gear. Several words must all match. Closing the window clears it.

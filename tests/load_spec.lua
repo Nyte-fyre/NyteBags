@@ -123,6 +123,13 @@ check(ns.bank.slots["6:1"].locked == true, "main-bank lock reported as bag -2 re
 M.contents["0:1"][3] = false
 M.fire("ITEM_LOCK_CHANGED", -1, 1) -- keyring: ignored, no error
 M.runTimers()
+-- equipped gear (one argument, seen in game during a sort): no rescan at all
+local readsBefore = M.calls.info
+M.fire("ITEM_LOCK_CHANGED", 1)
+M.fire("ITEM_LOCK_CHANGED", 7)
+M.runTimers()
+check(M.calls.info == readsBefore and not ns.bags:HasDirty() and not ns.bank:HasDirty(),
+  "equipment-slot locks don't rescan bags or bank")
 M.fire("BANKFRAME_CLOSED")
 M.atBank = false
 check(ns.bank.available == false and ns.bank.slots["6:1"], "bank closed, last contents kept")

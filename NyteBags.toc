@@ -2,7 +2,7 @@
 ## Title: Nyte Bags
 ## Notes: One combined bag and bank window in the Nyte look.
 ## Author: Nyte
-## Version: 0.3.0
+## Version: 0.3.1
 ## X-License: MIT
 ## SavedVariables: NyteBagsDB, NyteBagsProbeDB
 ## SavedVariablesPerCharacter: NyteBagsCharDB

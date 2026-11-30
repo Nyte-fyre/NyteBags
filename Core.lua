@@ -511,7 +511,14 @@ end
 local handlers = {}
 handlers.BAG_UPDATE = function(bag) markDirty(bag) end
 handlers.BAG_UPDATE_DELAYED = function() flushAll() end
-handlers.ITEM_LOCK_CHANGED = function(bag) markDirty(bag) queueFlush() end
+-- (bag, slot) for a container item; (inventorySlot) with no second value
+-- for equipped gear, which isn't in any bag (seen in game: one-argument
+-- locks on slots 1-7 during a sort and while equipping).
+handlers.ITEM_LOCK_CHANGED = function(bag, slot)
+  if slot == nil then return end
+  markDirty(bag)
+  queueFlush()
+end
 handlers.BAG_UPDATE_COOLDOWN = function()
   if NB.window then NB.window:UpdateCooldowns() end
 end
