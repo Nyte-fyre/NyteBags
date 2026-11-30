@@ -214,6 +214,8 @@ _G.CreateFrame = function(kind, name, parent, template)
   if template == "ContainerFrameItemButtonTemplate" then
     -- Blizzard's mixin: bag ID through an attribute, parent ID as fallback
     f.icon, f.Count, f.Cooldown = region("Texture"), region("FontString"), region("Cooldown")
+    -- shown by default in the real template (blue store highlight)
+    f.BattlepayItemTexture, f.NewItemTexture, f.flash = region("Texture"), region("Texture"), region("Texture")
     f.SetBagID = function(self, id) self:SetAttribute("bagid", id) self.bagID = id end
     f.GetBagID = function(self) return self.bagID or self.parent:GetID() end
     f.SetHasItem = function(self, v) self.hasItem = v and 1 or nil end

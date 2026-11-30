@@ -38,6 +38,17 @@ local function styleButton(b)
   hideTexture(b.IconBorder)
   hideTexture(b.IconOverlay)
   hideTexture(b.ItemSlotBackground)
+  -- The template's store-item highlight (blue, "store-item-highlight") is
+  -- visible by default; Blizzard's bags hide it in UpdateNewItem, which we
+  -- don't call. Same for the new-item glow and flash. The new-item marker
+  -- comes back as a Nyte overlay in Milestone 6.
+  for _, key in ipairs({ "BattlepayItemTexture", "NewItemTexture", "flash", "BagIndicator" }) do
+    local t = b[key]
+    if type(t) == "table" and t.Hide then
+      t:Hide()
+      t:SetAlpha(0)
+    end
+  end
   -- flat fill for empty slots + 1 px border we recolor by quality
   nc:StyleFrame(b, { bg = "bgAlt", border = "border" })
   if b.icon then

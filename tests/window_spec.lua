@@ -41,6 +41,11 @@ check(b:GetBagID() == 2 and b:GetID() == 4, "button knows its bag and slot")
 check(b.attrs.bagid == 2, "bag ID set through the attribute (untainted path)")
 check(b.parent:GetID() == 2, "parent holder's ID is the bag (template fallback)")
 check(b.scripts.OnClick == nil, "no click handler of ours on item buttons")
+local glowing = 0
+for _, btn in pairs(IB.buttons) do
+  if btn.BattlepayItemTexture.shown or btn.NewItemTexture.shown or btn.flash.shown then glowing = glowing + 1 end
+end
+check(glowing == 0, "template glow textures hidden on every button (" .. glowing .. " glowing)")
 check(ns.session.buttonCheck and ns.session.buttonCheck.bagIDSecure == true, "button check logged")
 -- 2:4 is the uncached green gloves: quality 2 border, icon shown
 check(b.icon.shown and b.nyteStyle and b.nyteStyle.edges, "icon and border")

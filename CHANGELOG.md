@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.2 (2026-11-30)
+- Fixed: every item showed a blue glow after logging in or reloading, until you hovered it. Blizzard's item button comes with a store-item highlight switched on, and Blizzard's bags hide it each time they draw a slot. Nyte Bags now hides it (and the new-item glow) when it creates each button. A proper new-item marker is part of Milestone 6.
+
 ## 0.3.1 (2026-11-30)
 After the Milestone 3 in-game run (no errors, empty taint log).
 - Locks on equipped gear (the game sends those with one argument) no longer trigger a bag rescan. A sort fired about 390 of them.
