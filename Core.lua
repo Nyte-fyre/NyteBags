@@ -727,6 +727,7 @@ local function start(NC)
   NB.window.onShow = function() pcall(checkButtons) end
   NC:RegisterMover(NB.window.frame, "bags:main", { "BOTTOMRIGHT", -20, 20 }, "Bags", NB.db)
   NB.Bank.Setup(NC)
+  NB.Junk.Setup()
   if NB.db.RegisterCallback then
     -- profile switched / copied / reset: re-read db.profile (a new table on a switch)
     NB.db:RegisterCallback(function()

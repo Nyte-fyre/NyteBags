@@ -265,8 +265,22 @@ function Window:UpdateSellButton()
   local b = self.sellButton
   if not b then return end
   local n = 0
-  if NB.Junk and NB.Junk.merchantOpen then n = #(NB.Junk.Find()) end
+  local open = NB.Junk and NB.Junk.IsMerchantOpen() or false
+  local noValue = 0
+  if open then
+    local list
+    list, _, noValue = NB.Junk.Find()
+    n = #list
+  end
   local show = n > 0
+  if NB.Junk and open then
+    local sig = n .. "/" .. noValue
+    if sig ~= self.sellSig then
+      NB.Junk.Trace("button " .. (show and "shown" or "hidden") .. " (" .. n .. " junk, " .. noValue .. " grey worth nothing)")
+      self.sellSig = sig
+    end
+  end
+  self.sellShown = show
   if show then b:SetLabel("Sell junk (" .. n .. ")") end
   b:SetShown(show)
   self.footer:ClearAllPoints()

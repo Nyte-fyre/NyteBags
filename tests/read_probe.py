@@ -72,6 +72,9 @@ def main():
     for si, s in enumerate(db.get("sessions", []), 1):
         lines.append(f"# session {si}: {s.get('started')} v{s.get('version')}")
         lines.append(f"bank slots read away from the bank at login: {s.get('bankSlotsAtLogin')}")
+        if s.get("merchantTrace"):
+            lines.append("merchant trace:")
+            lines += [f"  - {t}" for t in s.get("merchantTrace")]
         if s.get("junkSales"):
             lines.append(f"junk sales: {s.get('junkSales')}")
         if s.get("bankCheck"):

@@ -79,6 +79,7 @@ w:ApplySettings()
 -- Sell junk: button only at a vendor with junk
 check(not w.sellButton.shown, "no sell button away from a vendor")
 M.fire("MERCHANT_SHOW")
+M.runTimers()
 check(w.sellButton.shown and w.sellButton.nyteText.text == "Sell junk (1)", "Sell junk (1) at a vendor: " ..
   tostring(w.sellButton.nyteText.text))
 local list, value = ns.Junk.Find()
@@ -101,10 +102,13 @@ check(ns.Junk.Sell("button") == false, "no selling away from a vendor")
 M.setSlot(0, 5, { 4865, 2 })
 M.fire("BAG_UPDATE", 0) M.fire("BAG_UPDATE_DELAYED")
 M.fire("MERCHANT_SHOW")
+M.runTimers()
 check(M.junkSells == 1 and w.sellButton.shown, "auto-sell off by default: nothing sold")
 M.fire("MERCHANT_CLOSED")
 p.autoSellJunk = true
 M.fire("MERCHANT_SHOW")
+check(M.junkSells == 1, "auto-sell waits a moment for the vendor window")
+M.runTimers()
 check(M.junkSells == 2 and ns.session.junkSales[2].how == "auto", "auto-sell sells when the vendor opens")
 M.fire("MERCHANT_CLOSED")
 
@@ -113,12 +117,36 @@ M.setSlot(0, 5, { 4865, 1 })
 M.fire("BAG_UPDATE", 0) M.fire("BAG_UPDATE_DELAYED")
 M.fire("PLAYER_REGEN_DISABLED")
 M.fire("MERCHANT_SHOW")
+M.runTimers()
 check(M.junkSells == 2, "no auto-sell in combat")
 M.printed = {}
 check(ns.Junk.Sell("button") == false and M.printed[1]:find("combat", 1, true), "button refuses in combat")
 M.fire("PLAYER_REGEN_ENABLED")
 M.fire("MERCHANT_CLOSED")
 p.autoSellJunk = false
+
+-- The 0.6.0 bug: this client sent extra MERCHANT_CLOSED events while the
+-- vendor was still open, which hid the button. Blizzard's MerchantFrame
+-- decides now.
+local mf = CreateFrame("Frame", "MerchantFrame", UIParent)
+mf.shown = false
+ns.Junk.Setup()
+M.setSlot(0, 5, { 4865, 2 })
+M.fire("BAG_UPDATE", 0) M.fire("BAG_UPDATE_DELAYED")
+M.fire("MERCHANT_SHOW")
+mf:Show()
+M.runTimers()
+check(w.sellButton.shown, "button shown with the vendor open")
+M.fire("MERCHANT_CLOSED") -- stray close while the vendor is still up
+check(w.sellButton.shown, "a stray MERCHANT_CLOSED doesn't hide it")
+w.sellButton.scripts.OnClick(w.sellButton)
+check(M.junkSells == 3, "and it still sells")
+mf:Hide()
+M.fire("MERCHANT_CLOSED")
+check(not w.sellButton.shown, "hidden once the vendor window closes")
+local trace = table.concat(ns.session.merchantTrace, " | ")
+check(trace:find("MerchantFrame OnShow", 1, true) and trace:find("button shown (1 junk, 0 grey worth nothing)", 1, true),
+  "vendor events and button decisions traced")
 
 -- Fallback: no SellAllJunkItems -> one UseContainerItem per junk slot
 -- (checked by loading a second copy of Junk.lua without the API)
