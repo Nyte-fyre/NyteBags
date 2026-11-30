@@ -2,7 +2,7 @@
 ## Title: Nyte Bags
 ## Notes: One combined bag and bank window in the Nyte look.
 ## Author: Nyte
-## Version: 0.1.1
+## Version: 0.2.0
 ## X-License: MIT
 ## SavedVariables: NyteBagsDB, NyteBagsProbeDB
 ## SavedVariablesPerCharacter: NyteBagsCharDB
@@ -15,4 +15,7 @@ Libs\NyteCore\embed.xml
 
 API.lua
 Inventory.lua
+Layout.lua
+ItemButton.lua
+Frame.lua
 Core.lua

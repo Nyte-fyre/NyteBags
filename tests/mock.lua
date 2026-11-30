@@ -124,7 +124,8 @@ _G.UnregisterStateDriver = function() end
 ---------------------------------------------------------------------------
 -- Frames
 ---------------------------------------------------------------------------
-local OBJECT = { Frame = true, Button = true, CheckButton = true, Cooldown = true, Texture = true, FontString = true }
+local OBJECT = { Frame = true, Button = true, CheckButton = true, Cooldown = true, Texture = true, FontString = true,
+  ItemButton = true, EditBox = true, Slider = true, StatusBar = true, ScrollFrame = true }
 local function region(kind, name)
   local o = { kind = kind, name = name, points = {}, shown = true, scripts = {}, hooks = {}, attrs = {} }
   local mt = {}
@@ -138,8 +139,20 @@ local function region(kind, name)
       elseif k == "SetHeight" then self.h = a[1]
       elseif k == "SetWidth" then self.w = a[1]
       elseif k == "SetSize" then self.w, self.h = a[1], a[2]
-      elseif k == "Show" then self.shown = true
-      elseif k == "Hide" then self.shown = false
+      elseif k == "Show" then
+        if not self.shown then
+          self.shown = true
+          if self.scripts.OnShow then self.scripts.OnShow(self) end
+        end
+      elseif k == "Hide" then
+        if self.shown then
+          self.shown = false
+          if self.scripts.OnHide then self.scripts.OnHide(self) end
+        end
+      elseif k == "SetDesaturated" then self.desaturated = a[1]
+      elseif k == "SetID" then self.id = a[1]
+      elseif k == "GetID" then return self.id or 0
+      elseif k == "SetParent" then self.parent = a[1]
       elseif k == "SetShown" then self.shown = a[1] and true or false
       elseif k == "IsShown" or k == "IsVisible" then return self.shown
       elseif k == "SetText" then
@@ -196,6 +209,15 @@ _G.CreateFrame = function(kind, name, parent, template)
   f.parent = parent
   f.template = template
   if template and template:find("^Secure") then f.protected = true end
+  if template == "ContainerFrameItemButtonTemplate" then
+    -- Blizzard's mixin: bag ID through an attribute, parent ID as fallback
+    f.icon, f.Count, f.Cooldown = region("Texture"), region("FontString"), region("Cooldown")
+    f.SetBagID = function(self, id) self:SetAttribute("bagid", id) self.bagID = id end
+    f.GetBagID = function(self) return self.bagID or self.parent:GetID() end
+    f.SetHasItem = function(self, v) self.hasItem = v and 1 or nil end
+    f.SetReadable = function(self, v) self.readable = v end
+    f.hidden = true
+  end
   if parent then parent.children = parent.children or {} table.insert(parent.children, f) end
   if name then _G[name] = f end
   M.frames[#M.frames + 1] = f
@@ -203,6 +225,10 @@ _G.CreateFrame = function(kind, name, parent, template)
   return f
 end
 _G.UIParent = CreateFrame("Frame", "UIParent")
+_G.SOUNDKIT = { IG_BACKPACK_OPEN = 862, IG_BACKPACK_CLOSE = 863 }
+M.sounds = {}
+_G.PlaySound = function(id) M.sounds[#M.sounds + 1] = id end
+_G.issecurevariable = function(t, k) return k == "bagID" end
 UIParent.cx, UIParent.cy, UIParent.w, UIParent.h = 960, 540, 1920, 1080
 
 -- Blizzard bars as named on the retail engine.
@@ -374,13 +400,15 @@ _G.hooksecurefunc = function(name, fn)
   M.hooks[name] = true
   _G[name] = function(...) local r = { orig(...) } fn(...) return unpack(r) end
 end
-_G.ToggleAllBags = function() end
-_G.OpenAllBags = function() end
-_G.CloseAllBags = function() end
-_G.ToggleBackpack = function() end
-_G.OpenBag = function() end
-_G.CloseBag = function() end
-_G.ToggleBag = function() end
+-- Blizzard's bag functions: record every call that reaches them.
+M.blizz = {}
+for _, name in ipairs({ "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
+  "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "IsBagOpen" }) do
+  _G[name] = function(a1)
+    M.blizz[#M.blizz + 1] = name .. "(" .. tostring(a1) .. ")"
+    if name == "IsBagOpen" then return false end
+  end
+end
 CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent)
 CreateFrame("Frame", "BankFrame", UIParent)
 _G.C_XMLUtil.GetTemplateInfo = function(n)

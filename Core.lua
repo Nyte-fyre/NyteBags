@@ -22,9 +22,17 @@ do
   NB.VERSION = (ok and type(v) == "string" and v) or "dev"
 end
 
--- Settings arrive with the window (Milestone 2+); the db exists from the
--- first version so profiles and the per-character backup work.
-local DEFAULTS = {}
+-- Profile settings (the settings tab arrives in Milestone 7; NyteCore's
+-- Profiles tab already switches, copies and exports them).
+local DEFAULTS = {
+  columns = 12,
+  itemSize = 37,
+  spacing = 4,
+  scale = 1,
+  alpha = 1,
+  qualityBorders = true,
+}
+NB.DEFAULTS = DEFAULTS
 
 local GREEN, RED, GRAY, GOLD = "|cff9be070", "|cffff6060", "|cff888888", "|cffffd060"
 
@@ -109,7 +117,14 @@ end
 ---------------------------------------------------------------------------
 -- Models
 ---------------------------------------------------------------------------
-NB.bags = Inv.New("bags", API.PlayerBags)
+-- The keyring joins the bag window while it's open (keyring button on the
+-- bag bar; Milestone 3 adds a toggle on the window's bag strip).
+NB.keyringOpen = false
+NB.bags = Inv.New("bags", function()
+  local list = API.PlayerBags()
+  if NB.keyringOpen and API.KEYRING then list[#list + 1] = API.KEYRING end
+  return list
+end)
 NB.bank = Inv.New("bank", API.BankBags)
 NB.bank.available = false
 
@@ -302,26 +317,173 @@ function NB.PrintApi()
 end
 
 ---------------------------------------------------------------------------
--- Blizzard bag function log (observe only: hooksecurefunc never changes
--- the call or taints the caller)
+-- Opening and closing. Blizzard's bag functions are replaced (the way
+-- Bagnon does it), so B, the bag bar, vendors, the mailbox and the bank
+-- open the Nyte window and Blizzard's bag frames are never opened at all.
+-- Their frames aren't touched. Calls for bags that aren't ours (bank tabs)
+-- go to Blizzard's original. The first in-game run showed who calls what:
+--   B -> ToggleAllBags; bag bar -> ToggleBag(0..5) / ToggleBackpack;
+--   keyring button -> ToggleBag(-1); bank / vendor / mail ->
+--   OpenAllBags(frame) and CloseAllBags(frame).
 ---------------------------------------------------------------------------
-local HOOKED = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack", "CloseBackpack",
-  "ToggleBag", "OpenBag", "CloseBag", "OpenAllBagsMatchingContext" }
+local Takeover = { originals = {}, opener = nil, installed = false }
+NB.Takeover = Takeover
 
-local function hookBlizzard()
-  for _, name in ipairs(HOOKED) do
-    if type(_G[name]) == "function" then
-      hooksecurefunc(name, function(a1)
-        if not session then return end
-        session.hooks[name] = (session.hooks[name] or 0) + 1
-        if #session.hookLog < MAX_HOOK_LOG then
-          session.hookLog[#session.hookLog + 1] = string.format("t=%d %s(%s)%s",
-            math.floor(now() - session.t0), name, kind(a1) == "number" and tostring(a1) or kind(a1),
-            inCombat() and " combat" or "")
-        end
-      end)
+local function logCall(name, a1)
+  if not session then return end
+  session.hooks[name] = (session.hooks[name] or 0) + 1
+  if #session.hookLog < MAX_HOOK_LOG then
+    session.hookLog[#session.hookLog + 1] = string.format("t=%d %s(%s)%s",
+      math.floor(now() - session.t0), name, kind(a1) == "number" and tostring(a1) or kind(a1),
+      inCombat() and " combat" or "")
+  end
+end
+
+local function allowedToOpen()
+  local check = _G.ContainerFrame_AllowedToOpenBags
+  if type(check) == "function" then
+    local ok, v = pcall(check)
+    if ok and v == false then return false end
+  end
+  return true
+end
+
+local function isPlayerBag(id)
+  if id == nil then return true end
+  for _, bag in ipairs(API.PlayerBags()) do
+    if bag == id then return true end
+  end
+  return false
+end
+
+local function frameName(frame)
+  if type(frame) ~= "table" or not frame.GetName then return nil end
+  local ok, name = pcall(frame.GetName, frame)
+  return ok and name or nil
+end
+
+local function shown() return NB.window ~= nil and NB.window:IsShown() end
+
+local function showBags()
+  if NB.window and allowedToOpen() then NB.window:Show() end
+end
+
+local function hideBags()
+  local was = shown()
+  if NB.window then NB.window:Hide() end
+  return was
+end
+
+local function setKeyring(on)
+  if not API.KEYRING or NB.keyringOpen == on then return end
+  NB.keyringOpen = on
+  NB.bags:ScanAll()
+end
+
+local R = {}
+function R.ToggleAllBags()
+  if shown() then hideBags() else showBags() end
+end
+function R.OpenAllBags(frame)
+  if shown() then return end
+  local name = frameName(frame)
+  if name and not Takeover.opener then Takeover.opener = name end
+  showBags()
+end
+function R.CloseAllBags(frame)
+  if frame and frameName(frame) ~= Takeover.opener then return false end
+  Takeover.opener = nil
+  return hideBags()
+end
+function R.ToggleBackpack()
+  if shown() then hideBags() else showBags() end
+end
+function R.OpenBackpack() showBags() end
+function R.CloseBackpack() return hideBags() end
+function R.ToggleBag(id)
+  if API.IsKeyring(id) then
+    if shown() and NB.keyringOpen then
+      setKeyring(false)
+    else
+      setKeyring(true)
+      showBags()
+    end
+  elseif isPlayerBag(id) then
+    R.ToggleBackpack()
+  else
+    return Takeover.originals.ToggleBag(id)
+  end
+end
+function R.OpenBag(id, ...)
+  if API.IsKeyring(id) then
+    setKeyring(true)
+    showBags()
+  elseif isPlayerBag(id) then
+    showBags()
+  else
+    return Takeover.originals.OpenBag(id, ...)
+  end
+end
+function R.CloseBag(id)
+  if API.IsKeyring(id) then
+    local was = shown() and NB.keyringOpen
+    setKeyring(false)
+    return was
+  elseif isPlayerBag(id) then
+    return hideBags()
+  end
+  return Takeover.originals.CloseBag(id)
+end
+function R.IsBagOpen(id)
+  if API.IsKeyring(id) then return shown() and NB.keyringOpen end
+  if isPlayerBag(id) then return shown() end
+  return Takeover.originals.IsBagOpen(id)
+end
+
+Takeover.NAMES = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
+  "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "IsBagOpen" }
+
+function Takeover.Install()
+  if Takeover.installed then return end
+  for _, name in ipairs(Takeover.NAMES) do
+    local orig = _G[name]
+    if type(orig) == "function" then
+      Takeover.originals[name] = orig
+      local mine = R[name]
+      _G[name] = function(...)
+        logCall(name, (...))
+        return mine(...)
+      end
     end
   end
+  Takeover.installed = true
+end
+
+-- First time the window shows: record whether the buttons' bag ID is
+-- stored untainted (decides whether item use stays secure in combat).
+local function checkButtons()
+  if not session or session.buttonCheck then return end
+  local b = NB.ItemButton.buttons[NB.bags.order[1] or ""]
+  if not b then return end
+  local secureFn = _G.issecurevariable
+  local okSecure, isSecure = false, nil
+  if secureFn then okSecure, isSecure = pcall(secureFn, b, "bagID") end
+  local okGet, got = pcall(b.GetBagID or function() return nil end, b)
+  session.buttonCheck = {
+    template = b.GetBagID ~= nil and b.SetBagID ~= nil,
+    bagIDField = type(rawget(b, "bagID")) == "number" and rawget(b, "bagID") or false,
+    bagIDSecure = okSecure and isSecure == true or false,
+    getBagID = okGet and type(got) == "number" and got or false,
+    expected = b.nyteBag,
+    slot = b:GetID(),
+    buttons = NB.ItemButton.Count(),
+  }
+end
+
+-- Window closed (x, Escape, any path): forget who opened it, drop the keyring.
+local function onBagsHidden()
+  Takeover.opener = nil
+  if NB.keyringOpen then setKeyring(false) end
 end
 
 ---------------------------------------------------------------------------
@@ -347,7 +509,9 @@ local handlers = {}
 handlers.BAG_UPDATE = function(bag) markDirty(bag) end
 handlers.BAG_UPDATE_DELAYED = function() flushAll() end
 handlers.ITEM_LOCK_CHANGED = function(bag) markDirty(bag) queueFlush() end
-handlers.BAG_UPDATE_COOLDOWN = function() end
+handlers.BAG_UPDATE_COOLDOWN = function()
+  if NB.window then NB.window:UpdateCooldowns() end
+end
 handlers.PLAYERBANKSLOTS_CHANGED = function()
   if NB.bank.available then NB.bank:MarkAllDirty() queueFlush() end
 end
@@ -398,6 +562,7 @@ end
 -- Slash command
 ---------------------------------------------------------------------------
 local COMMANDS = {
+  { "", "open or close the bags (same as B)" },
   { "dump", "list every item in your bags, keyring and bank (also saved to the session log)" },
   { "dump bags|bank|keyring", "just one of them" },
   { "api", "what this client's bag API supports" },
@@ -408,7 +573,9 @@ local COMMANDS = {
 
 local function printHelp()
   chat("v" .. NB.VERSION .. " commands:")
-  for _, c in ipairs(COMMANDS) do print("  /nytebags " .. c[1] .. "  " .. GRAY .. c[2] .. "|r") end
+  for _, c in ipairs(COMMANDS) do
+    print("  /nytebags" .. (c[1] ~= "" and (" " .. c[1]) or "") .. "  " .. GRAY .. c[2] .. "|r")
+  end
 end
 
 local function printLog()
@@ -430,7 +597,9 @@ end
 
 local function onSlash(msg)
   local cmd, rest = string.lower(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
-  if cmd == "dump" then
+  if cmd == "" then
+    if NB.window then NB.window:Toggle() end
+  elseif cmd == "dump" then
     local which = rest ~= "" and rest or "all"
     if which ~= "all" and which ~= "bags" and which ~= "bank" and which ~= "keyring" then
       printHelp()
@@ -469,7 +638,16 @@ local function start(NC)
   startSession()
   SLASH_NYTEBAGS1 = "/nytebags"
   SlashCmdList.NYTEBAGS = onSlash
-  hookBlizzard()
+
+  NB.window = NB.Window.New(NB.bags, { name = "NyteBagsFrame", title = "Bags", kind = "bags" })
+  NB.window.onHide = onBagsHidden
+  NB.window.onShow = function() pcall(checkButtons) end
+  NC:RegisterMover(NB.window.frame, "bags:main", { "BOTTOMRIGHT", -20, 20 }, "Bags", NB.db)
+  if NB.db.RegisterCallback then
+    -- profile switched / copied / reset: re-read db.profile (a new table on a switch)
+    NB.db:RegisterCallback(function() NB.window:ApplySettings() end)
+  end
+  Takeover.Install()
   NC:AfterCombat(function()
     local ok, err = pcall(function()
       local info = API.Detect()

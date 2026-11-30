@@ -46,9 +46,9 @@ check(API.has.reagentBag and API.has.keyring and API.has.bankTabs and API.has.ac
 check(API.has.sortBags and API.has.itemButtonTemplate == "ItemButton", "sort and template detected")
 check(info.events.BAG_UPDATE_DELAYED == true and info.events.PLAYERREAGENTBANKSLOTS_CHANGED == false, "events checked")
 check(info.constants["Enum.BagIndex"].ReagentBag == 5, "bag enum saved")
-check(M.hooks.ToggleAllBags and M.hooks.OpenBag, "Blizzard bag functions observed")
+check(ns.Takeover.installed and ns.Takeover.originals.ToggleAllBags and ns.Takeover.originals.IsBagOpen, "Blizzard bag functions taken over")
 for _, c in ipairs(M.created) do
-  check(c.template == nil, "M1 creates no templated frames (" .. tostring(c.template) .. ")")
+  check(c.template == nil, "no item buttons before the window opens (" .. tostring(c.template) .. ")")
 end
 
 -- Model after login

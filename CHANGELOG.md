@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-11-30)
+Milestone 2: the bag window.
+- One window with every bag (backpack, four bags, reagent bag) in a flat grid, 12 columns. Flat Nyte style: dark fill, 1 px borders colored by item quality (grey for junk), stack counts, locked items greyed out, cooldown swipes, used/total slots in the footer.
+- Item buttons are Blizzard's own bag buttons, so using, equipping, splitting (Shift-click), dragging, linking, vendor selling and tooltips behave exactly like the default bags, in and out of combat.
+- B, the bag bar buttons, vendors, the mailbox and the bank now open Nyte Bags. Blizzard's bag frames never open. The keyring button adds the keyring to the window.
+- Only the slots that change are redrawn; a new bag lays the grid out again. Changes while the window is closed are applied when it opens.
+- Escape and the x close it. `/nytebags` alone toggles it. The window can be moved with NyteCore's movers (`/nyte`).
+
 ## 0.1.1 (2026-11-30)
 After the first in-game run (no errors; bag IDs, bank tabs, item level, quest flags and keyring all read correctly).
 - Locking an item in the main bank now updates the bank: the client reports those locks as bag -2, not as the bank's own tab.
