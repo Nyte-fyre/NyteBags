@@ -1,8 +1,8 @@
 # Changelog
 
 ## 0.6.1 (2026-11-30)
-- Fixed: the Sell junk button never appeared at a vendor. Nyte Bags tracked "vendor open" by counting MERCHANT_SHOW / MERCHANT_CLOSED events, and this client sends extra close events (7 closes for 4 opens in the test run). It now asks Blizzard's vendor window whether it's showing. Auto-sell waits a moment for that window too.
-- The session log now records the order of vendor events and every time the Sell junk button shows or hides, with how many junk items it found and how many grey items sell for nothing.
+- Fixed: the Sell junk button didn't appear for the player at a vendor in 0.6.0 (the exact cause isn't known: the 0.6.0 log didn't record the button). The button now asks Blizzard's vendor window whether it's open, and checks again when that window shows and a moment later. Auto-sell waits for the vendor window too. Confirmed in game: button shown with 1 junk item, sold through SellAllJunkItems, hidden afterwards.
+- The session log records the order of vendor events and each time the Sell junk button shows or hides, with how many junk items it found and how many grey items sell for nothing.
 
 ## 0.6.0 (2026-11-30)
 Milestone 6: item overlays and selling junk.
