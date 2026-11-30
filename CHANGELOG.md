@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-11-30)
+After the Milestone 4 in-game run (no errors, empty taint log; Blizzard's bank stayed open behind the Nyte bank with its deposit target set).
+- The bank also opens and closes from the banker interaction itself. This client reports the banker as CharacterBanker (67), not Banker (8); before, only BANKFRAME_OPENED opened it.
+
 ## 0.4.0 (2026-11-30)
 Milestone 4: the bank window.
 - A Nyte bank window opens with the bank and closes when you leave, with the same grid, borders, search, sort (the game's bank Clean Up), bag strip and free-slot footer as the bags. Your bags open next to it.

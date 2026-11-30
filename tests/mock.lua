@@ -326,7 +326,7 @@ _G.Enum = {
   BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, Keyring = -1, Characterbanktab = -2,
     CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8,
     AccountBankTab_1 = 12, AccountBankTab_2 = 13 },
-  PlayerInteractionType = { Banker = 8, Merchant = 5, MailInfo = 17 },
+  PlayerInteractionType = { Banker = 8, Merchant = 5, MailInfo = 17, CharacterBanker = 67, AccountBanker = 68 },
 }
 M.sizes = { [0] = 16, [1] = 10, [2] = 10, [3] = 0, [4] = 10, [5] = 12, [-1] = 8, [6] = 98, [7] = 98, [8] = 0 }
 M.atBank = false

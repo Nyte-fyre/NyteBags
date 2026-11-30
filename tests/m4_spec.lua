@@ -131,6 +131,17 @@ M.closeBank()
 check(w:IsShown() and not bw:IsShown(), "bank closes, bags stay open")
 w:Hide()
 
+-- Interaction event alone (type 67, as in game) opens and closes it too
+M.atBank = true
+M.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 67)
+check(bw:IsShown() and ns.bank.available, "CharacterBanker interaction opens the bank window")
+M.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 67)
+M.atBank = false
+check(not bw:IsShown() and not ns.bank.available, "and closes it")
+M.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 5)
+check(not bw:IsShown(), "a merchant doesn't open the bank")
+w:Hide()
+
 -- Bank window settings follow the profile
 ns.db.profile.columns = 10
 ns.bankWindow:ApplySettings()

@@ -556,13 +556,18 @@ end
 handlers.PLAYER_REGEN_ENABLED = handlers.PLAYER_REGEN_DISABLED
 handlers[BANK_OPEN] = function() bankOpened("BANKFRAME_OPENED") end
 handlers[BANK_CLOSE] = function() bankClosed() end
-handlers.PLAYER_INTERACTION_MANAGER_FRAME_SHOW = function(kindId)
+-- Every banker interaction type. In game the banker arrived as 67
+-- (CharacterBanker), not Banker (8); BANKFRAME_OPENED fired as well.
+local function isBanker(kindId)
   local pit = Enum and Enum.PlayerInteractionType
-  if pit and pit.Banker and kindId == pit.Banker then bankOpened("interaction") end
+  if not pit or kindId == nil then return false end
+  return kindId == pit.Banker or kindId == pit.CharacterBanker or kindId == pit.AccountBanker
+end
+handlers.PLAYER_INTERACTION_MANAGER_FRAME_SHOW = function(kindId)
+  if isBanker(kindId) then bankOpened("interaction") end
 end
 handlers.PLAYER_INTERACTION_MANAGER_FRAME_HIDE = function(kindId)
-  local pit = Enum and Enum.PlayerInteractionType
-  if pit and pit.Banker and kindId == pit.Banker then bankClosed() end
+  if isBanker(kindId) then bankClosed() end
 end
 handlers.GET_ITEM_INFO_RECEIVED = function(itemID, ok)
   if ok ~= false and type(itemID) == "number" then Inv.ItemLoaded(itemID) end
