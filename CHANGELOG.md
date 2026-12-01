@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0 (2026-12-01)
+First release on CurseForge. Everything from 0.1 to 0.8.2 below, tested in game on WoW: Forever.
+- Packaged with NyteCore v0.7.0 embedded. If another Nyte addon ships a newer NyteCore, the newest copy is used.
+
 ## 0.8.2 (2026-12-01)
 - Fixed: bags couldn't be removed or equipped from the bag buttons under the title. Drag a bag off to pick it up (the game only lets you remove an empty bag), and drop or click a bag onto a slot to equip or swap it. Empty bag slots now show in the strip so you have somewhere to drop a new bag.
 
