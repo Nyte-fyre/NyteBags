@@ -728,6 +728,7 @@ local function start(NC)
   NB.window = NB.Window.New(NB.bags, { name = "NyteBagsFrame", title = "Bags", kind = "bags" })
   NB.window.onHide = onBagsHidden
   NB.window.onShow = function() pcall(checkButtons) end
+  NB.window.moverId = "bags:main"
   NC:RegisterMover(NB.window.frame, "bags:main", { "BOTTOMRIGHT", -20, 20 }, "Bags", NB.db)
   NB.Bank.Setup(NC)
   NB.Junk.Setup()

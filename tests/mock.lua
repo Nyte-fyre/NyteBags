@@ -180,6 +180,8 @@ local function region(kind, name)
       elseif k == "GetEffectiveScale" then return 1
       elseif k == "IsProtected" then return self.protected, self.protected
       elseif k == "GetCenter" then return self.cx, self.cy
+      elseif k == "GetLeft" then return self.left
+      elseif k == "GetTop" then return self.top
       elseif k == "GetWidth" then return self.w
       elseif k == "GetHeight" then return self.h
       elseif k == "SetValue" then self.value = a[1]

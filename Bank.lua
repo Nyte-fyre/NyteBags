@@ -76,6 +76,7 @@ function Bank.Setup(NC)
   -- the search box ends left of the Default button
   w.searchHolder:SetPoint("RIGHT", default, "LEFT", -6, 0)
 
+  w.moverId = "bags:bank"
   NC:RegisterMover(w.frame, "bags:bank", { "TOPLEFT", 20, -120 }, "Bank", NB.db)
 
   local f = blizzardBank()

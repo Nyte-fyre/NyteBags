@@ -468,6 +468,36 @@ end
 ---------------------------------------------------------------------------
 -- Layout and drawing
 ---------------------------------------------------------------------------
+-- Resizes the window keeping its top-left corner where it is, so the
+-- title bar (View, Sort, search) stays under the mouse. NyteCore's mover
+-- saves a window by its center, so the saved spot is moved to match;
+-- otherwise the next reload would put it back around the old center.
+-- Only when the window was already on screen at a real size: the first
+-- layout after login keeps the saved center as is.
+function Window:Resize(w, h)
+  local f = self.frame
+  local oldW, oldH = f:GetWidth(), f:GetHeight()
+  local left, top = f:GetLeft(), f:GetTop()
+  f:SetSize(w, h)
+  if not (type(oldW) == "number" and type(oldH) == "number" and oldW > 1 and oldH > 1) then return end
+  if oldW == w and oldH == h then return end
+  if type(left) ~= "number" or type(top) ~= "number" or not f:IsShown() then return end
+  local fs = f:GetEffectiveScale() or 1
+  local us = UIParent:GetEffectiveScale() or 1
+  local ux, uy = UIParent:GetCenter()
+  if type(ux) ~= "number" or fs <= 0 or us <= 0 then return end
+  -- new center, as an offset from the screen center in UIParent units
+  local x = (left + w / 2) * fs / us - ux
+  local y = (top - h / 2) * fs / us - uy
+  f:ClearAllPoints()
+  f:SetPoint("CENTER", UIParent, "CENTER", x * us / fs, y * us / fs)
+  local p = NB.db and NB.db.profile
+  if self.moverId and p then
+    if type(p.nyteMovers) ~= "table" then p.nyteMovers = {} end
+    p.nyteMovers[self.moverId] = { x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
+  end
+end
+
 -- Section headers (a pool of font strings on the content frame).
 function Window:Header(i)
   local h = self.headers[i]
@@ -563,7 +593,7 @@ function Window:Refresh()
   self.content:SetSize(math.max(width, 1), math.max(height, 1))
 
   local minWidth = math.max(320, stripWidth)
-  self.frame:SetSize(math.max(width + 2 * EDGE, minWidth), height + TITLE_H + stripH + FOOTER_H + 6)
+  self:Resize(math.max(width + 2 * EDGE, minWidth), height + TITLE_H + stripH + FOOTER_H + 6)
   self.dirty = false
   self:ApplyDimAll()
   self:UpdateFooter()

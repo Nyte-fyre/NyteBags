@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1 (2026-11-30)
+- Fixed: clicking View (or anything else that changes the window's size, like a new bag or a settings change) grew or shrank the bag and bank windows around their center, so the title bar moved away from the mouse. The top-left corner now stays where it is, and the saved position follows so a reload doesn't move it.
+
 ## 0.7.0 (2026-11-30)
 Milestone 7: settings. All v1 milestones are built.
 - **Bags tab** in the shared Nyte settings window (`/nyte`, or `/nytebags config`):

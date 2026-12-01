@@ -110,6 +110,34 @@ check(IB.buttons["0:9"].points[1][5] == -41, "window follows: 8 columns again")
 ns.Options.Refresh()
 check(box.empty.shown, "page refresh after a switch")
 
+-- Reported in game: clicking View resized the window around its center, so
+-- the View button moved away from the mouse. The top-left corner stays now.
+w:Hide()
+ToggleAllBags()
+local f = w.frame
+f.left, f.top = 100, 700
+local oldH = f.h
+w.viewButton.scripts.OnClick(w.viewButton)
+local newW, newH = f.w, f.h
+check(newH ~= oldH, "View changed the window height (" .. tostring(oldH) .. " -> " .. tostring(newH) .. ")")
+local pt = f.points[#f.points]
+local ex, ey = (100 + newW / 2) - 960, (700 - newH / 2) - 540
+check(pt[1] == "CENTER" and pt[4] == ex and pt[5] == ey, "re-anchored so the top-left corner stays at 100, 700")
+local saved = ns.db.profile.nyteMovers and ns.db.profile.nyteMovers["bags:main"]
+check(saved and saved.x == math.floor(ex + 0.5) and saved.y == math.floor(ey + 0.5),
+  "saved mover spot moved to match (no jump after a reload)")
+-- switching back returns to the same top-left
+f.left, f.top = 100, 700
+w.viewButton.scripts.OnClick(w.viewButton)
+pt = f.points[#f.points]
+check(pt[5] == (700 - f.h / 2) - 540 and f.h == oldH, "and back, same corner")
+-- a hidden window (or the first layout after login) keeps its saved spot
+w:Hide()
+local before = #f.points
+ns.db.profile.columns = 10
+w:ApplySettings()
+check(#f.points == before, "hidden resize doesn't move the window")
+
 M.fire("PLAYER_LOGOUT")
 check(M.findUnsaveable(NyteBagsDB) == nil, "settings DB saveable: " .. tostring((M.findUnsaveable(NyteBagsDB))))
 check(#M.errors == 0, "no errors reached the error handler: " .. table.concat(M.errors, "; "))
