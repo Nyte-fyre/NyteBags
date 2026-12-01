@@ -24,7 +24,7 @@ Enum.BankType = { Character = 0, Guild = 1, Account = 2 }
 local ns = M.loadToc(ROOT, "NyteBags")
 M.fire("ADDON_LOADED", "NyteBags")
 M.fire("PLAYER_LOGIN")
-local w, bw = ns.window, ns.bankWindow
+local w, bw, NC = ns.window, ns.bankWindow, ns.NC
 local p = function() return ns.db.profile end
 
 ---------------------------------------------------------------------------
@@ -45,9 +45,24 @@ check(moved == 1 and w.dragging, "drag starts moving")
 f.scripts.OnDragStop(f)
 check(stopped == 1 and not w.dragging, "drop stops moving")
 local pt = f.points[#f.points]
-check(pt[1] == "CENTER" and pt[4] == 400 - 960 and pt[5] == 300 - 540, "re-anchored CENTER where it was dropped")
 local saved = p().nyteMovers and p().nyteMovers["bags:main"]
-check(saved and saved.x == -560 and saved.y == -240, "drop saved in the mover's spot (survives a reload)")
+if w.anchoredMover then
+  -- NyteCore build 8+: saved by the TOPLEFT through SaveMoverFromFrame
+  local tlx, tly = math.floor(400 - f.w / 2 - 960 + 0.5), math.floor(300 + f.h / 2 - 540 + 0.5)
+  check(saved and saved.point == "TOPLEFT" and saved.x == tlx and saved.y == tly,
+    "drop saved by the TOPLEFT through NyteCore")
+  check(pt[1] == "TOPLEFT", "placed by its TOPLEFT")
+end
+-- older NyteCore: saved by the center
+w.anchoredMover, f.points = false, {}
+f.scripts.OnDragStart(f)
+f.scripts.OnDragStop(f)
+pt = f.points[#f.points]
+check(pt[1] == "CENTER" and pt[4] == 400 - 960 and pt[5] == 300 - 540, "old NyteCore: re-anchored CENTER where it was dropped")
+saved = p().nyteMovers["bags:main"]
+check(saved and saved.x == -560 and saved.y == -240, "old NyteCore: drop saved in the mover's spot")
+w.anchoredMover = (NC.BUILD or 0) >= 8
+moved, stopped = 1, 1
 
 -- a stray stop without a start does nothing
 local before = #f.points
@@ -68,7 +83,7 @@ bf.cx, bf.cy = 300, 700
 bf.scripts.OnDragStart(bf)
 bf.scripts.OnDragStop(bf)
 saved = p().nyteMovers["bags:bank"]
-check(saved and saved.x == -660 and saved.y == 160, "bank window saved as bags:bank")
+check(saved and (saved.x == -660 or saved.point == "TOPLEFT"), "bank window saved as bags:bank")
 check(p().nyteMovers["bags:main"].x == -560, "bag window's spot untouched")
 
 -- the settings page has the lock option

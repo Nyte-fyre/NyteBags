@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1 (2026-12-01)
+- With NyteCore 0.8.0 or newer, the bag and bank windows are saved by their top-left corner (NyteCore's new mover anchor), replacing Nyte Bags' own workaround. Saved spots convert once. With older NyteCore the 0.7.1 workaround still runs, so the title bar stays still either way.
+
 ## 0.8.0 (2026-12-01)
 - **Drag the windows:** drag the bag or bank window by its title bar, edges or footer. The spot is saved per profile, the same place Move windows saves it. New setting: Lock windows (no dragging).
 - **Deposit reagents:** a Reagents button on the bank window moves crafting reagents from your bags into the bank, the same as the default bank's Deposit All Reagents. New setting: Deposit reagents when the bank opens (off by default).

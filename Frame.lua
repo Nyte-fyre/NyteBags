@@ -494,6 +494,8 @@ end
 -- otherwise the next reload would put it back around the old center.
 -- Only when the window was already on screen at a real size: the first
 -- layout after login keeps the saved center as is.
+-- With NyteCore build 8+ the mover keeps the TOPLEFT itself (see
+-- RegisterMover below), so only the size changes here.
 function Window:Resize(w, h)
   local f = self.frame
   local oldW, oldH = f:GetWidth(), f:GetHeight()
@@ -505,6 +507,18 @@ function Window:Resize(w, h)
   local fs = f:GetEffectiveScale() or 1
   local us = UIParent:GetEffectiveScale() or 1
   if fs <= 0 or us <= 0 then return end
+  if self.anchoredMover then
+    -- Saved spots are kept by the TOPLEFT already. Still at the default
+    -- spot (anchored BOTTOMRIGHT, never moved): save the old corner once.
+    local nc = NC()
+    if nc:GetMoverPosition(self.moverId) == nil then
+      local ux, uy = UIParent:GetCenter()
+      if type(ux) == "number" then
+        nc:SetMoverPosition(self.moverId, left * fs / us - ux, top * fs / us - uy, "TOPLEFT")
+      end
+    end
+    return
+  end
   -- new center, in UIParent units
   self:PlaceCenter((left + w / 2) * fs / us, (top - h / 2) * fs / us)
 end
@@ -528,6 +542,21 @@ function Window:PlaceCenter(cx, cy)
   end
 end
 
+-- Registers the window with NyteCore's mover. Build 8+ saves it by its
+-- TOPLEFT, so size changes (View, a new bag, settings) keep the title bar
+-- still; older builds save the center and Resize / PlaceCenter keep the
+-- corner instead.
+function Window:RegisterMover(id, default, label)
+  local nc = NC()
+  self.moverId = id
+  self.anchoredMover = (tonumber(nc.BUILD) or 0) >= 8
+  if self.anchoredMover then
+    nc:RegisterMover(self.frame, id, default, label, NB.db, { anchor = "TOPLEFT" })
+  else
+    nc:RegisterMover(self.frame, id, default, label, NB.db)
+  end
+end
+
 -- Dragging the window itself (unless "Lock windows" is on).
 function Window:StartDrag()
   local f = self.frame
@@ -544,6 +573,10 @@ function Window:StopDrag()
   f:StopMovingOrSizing()
   -- the mover owns the position: don't let the game's layout cache keep it
   if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end
+  if self.anchoredMover then
+    NC():SaveMoverFromFrame(self.moverId)
+    return
+  end
   local cx, cy = f:GetCenter()
   if type(cx) ~= "number" or type(cy) ~= "number" then return end
   local fs = f:GetEffectiveScale() or 1

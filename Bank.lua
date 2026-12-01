@@ -91,8 +91,7 @@ function Bank.Setup(NC)
   table.insert(w.titleButtons, deposit)
   w:LayoutTitleBar()
 
-  w.moverId = "bags:bank"
-  NC:RegisterMover(w.frame, "bags:bank", { "TOPLEFT", 20, -120 }, "Bank", NB.db)
+  w:RegisterMover("bags:bank", { "TOPLEFT", 20, -120 }, "Bank")
 
   local f = blizzardBank()
   if f then

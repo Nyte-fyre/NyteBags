@@ -115,6 +115,34 @@ check(box.empty.shown, "page refresh after a switch")
 w:Hide()
 ToggleAllBags()
 local f = w.frame
+-- NyteCore build 8+: the mover is anchored by TOPLEFT, so a resize only
+-- changes the size and the corner stays by itself.
+check(w.anchoredMover == ((NC.BUILD or 0) >= 8), "TOPLEFT mover anchor used when NyteCore has it")
+if w.anchoredMover then
+  -- never moved: still at the BOTTOMRIGHT default, so the first resize
+  -- saves the current top-left once
+  ns.db.profile.nyteMovers = {}
+  NC:ApplyMover("bags:main")
+  check(f.points[#f.points][1] == "BOTTOMRIGHT", "default spot is BOTTOMRIGHT")
+  f.left, f.top = 1500, 600
+  local h1 = f.h
+  w.viewButton.scripts.OnClick(w.viewButton)
+  local sv = ns.db.profile.nyteMovers["bags:main"]
+  check(f.h ~= h1 and sv and sv.point == "TOPLEFT" and sv.x == 1500 - 960 and sv.y == 600 - 540,
+    "first resize at the default spot saves the old top-left")
+  check(f.points[#f.points][1] == "TOPLEFT", "and places the window by it")
+  w.viewButton.scripts.OnClick(w.viewButton)
+  local n = #f.points
+  local last = f.points[n]
+  local h0 = f.h
+  w.viewButton.scripts.OnClick(w.viewButton)
+  check(f.h ~= h0 and #f.points == n and f.points[n] == last, "View resized without re-anchoring")
+  check(last and last[1] == "TOPLEFT", "frame placed by its TOPLEFT (" .. tostring(last and last[1]) .. ")")
+  w.viewButton.scripts.OnClick(w.viewButton)
+end
+-- older NyteCore (center-saved movers): Window:Resize keeps the corner itself
+local wasAnchored = w.anchoredMover
+w.anchoredMover = false
 f.left, f.top = 100, 700
 local oldH = f.h
 w.viewButton.scripts.OnClick(w.viewButton)
@@ -137,6 +165,7 @@ local before = #f.points
 ns.db.profile.columns = 10
 w:ApplySettings()
 check(#f.points == before, "hidden resize doesn't move the window")
+w.anchoredMover = wasAnchored
 
 -- Requested: title bar order is Bags, View, Sort, Search, X (bank adds Default after Sort)
 local function anchoredTo(frame, target)
