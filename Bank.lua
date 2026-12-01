@@ -62,7 +62,6 @@ function Bank.Setup(NC)
   end
   local default = NC:CreateButton(w.frame, "Default", function() Bank.ToggleBlizzard() end, 56)
   default:SetHeight(18)
-  default:SetPoint("RIGHT", w.viewButton, "LEFT", -4, 0)
   default:HookScript("OnEnter", function(btn)
     if not GameTooltip then return end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
@@ -73,8 +72,9 @@ function Bank.Setup(NC)
   end)
   default:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   w.defaultButton = default
-  -- the search box ends left of the Default button
-  w.searchHolder:SetPoint("RIGHT", default, "LEFT", -6, 0)
+  -- Bank, View, Sort, Default, then the search box
+  table.insert(w.titleButtons, default)
+  w:LayoutTitleBar()
 
   w.moverId = "bags:bank"
   NC:RegisterMover(w.frame, "bags:bank", { "TOPLEFT", 20, -120 }, "Bank", NB.db)

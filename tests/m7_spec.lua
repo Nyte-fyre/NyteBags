@@ -138,6 +138,16 @@ ns.db.profile.columns = 10
 w:ApplySettings()
 check(#f.points == before, "hidden resize doesn't move the window")
 
+-- Requested: title bar order is Bags, View, Sort, Search, X (bank adds Default after Sort)
+local function anchoredTo(frame, target)
+  for _, pt in ipairs(frame.points or {}) do if pt[2] == target then return pt end end
+end
+check(anchoredTo(w.viewButton, w.title) and anchoredTo(w.sortButton, w.viewButton), "View after the title, Sort after View")
+check(anchoredTo(w.searchHolder, w.sortButton) and anchoredTo(w.searchHolder, w.closeButton), "search between Sort and X")
+local bw = ns.bankWindow
+check(anchoredTo(bw.defaultButton, bw.sortButton) and anchoredTo(bw.searchHolder, bw.defaultButton)
+  and anchoredTo(bw.searchHolder, bw.closeButton), "bank: Sort, Default, search, X")
+
 M.fire("PLAYER_LOGOUT")
 check(M.findUnsaveable(NyteBagsDB) == nil, "settings DB saveable: " .. tostring((M.findUnsaveable(NyteBagsDB))))
 check(#M.errors == 0, "no errors reached the error handler: " .. table.concat(M.errors, "; "))

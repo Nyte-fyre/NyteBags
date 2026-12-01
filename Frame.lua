@@ -6,7 +6,7 @@
 --   * hidden             -> changes are remembered and applied on show
 -- Nothing here is protected, so it can open, close and update in combat.
 --
---   title bar   title, search box, sort button, close
+--   title bar   title, View, Sort, search box, close
 --   bag strip   one button per bag: click = show only that bag, hover =
 --               highlight it; the keyring button adds/removes the keyring
 --   grid        the item buttons
@@ -136,9 +136,11 @@ function Window.New(model, opts)
   close:SetHeight(18)
   close:SetPoint("TOPRIGHT", -4, -4)
   w.closeButton = close
-  w:BuildSortButton()
   w:BuildViewButton()
+  w:BuildSortButton()
   w:BuildSearch()
+  w.titleButtons = { w.viewButton, w.sortButton }
+  w:LayoutTitleBar()
 
   -- bag strip, slots, footer
   w.strip = CreateFrame("Frame", nil, f)
@@ -160,7 +162,6 @@ function Window:BuildSortButton()
   local nc = NC()
   local b = nc:CreateButton(self.frame, "Sort", function() NB.Sort.Run(self.kind) end, 40)
   b:SetHeight(18)
-  b:SetPoint("RIGHT", self.closeButton, "LEFT", -4, 0)
   -- HookScript: SetScript would drop NyteCore's hover colors
   b:HookScript("OnEnter", function(btn)
     if not GameTooltip then return end
@@ -181,7 +182,6 @@ function Window:BuildViewButton()
     if NB.SetCategoryMode then NB.SetCategoryMode(not profile().categoryMode) end
   end, 40)
   b:SetHeight(18)
-  b:SetPoint("RIGHT", self.sortButton, "LEFT", -4, 0)
   b:HookScript("OnEnter", function(btn)
     if not GameTooltip then return end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
@@ -194,12 +194,27 @@ function Window:BuildViewButton()
   self.viewButton = b
 end
 
+-- Title bar, left to right: title, buttons (View, Sort, ...), search, close.
+-- Hidden buttons are skipped so the search box fills their space.
+function Window:LayoutTitleBar()
+  local prev, gap = self.title, 10
+  for _, b in ipairs(self.titleButtons or {}) do
+    if b:IsShown() then
+      b:ClearAllPoints()
+      b:SetPoint("LEFT", prev, "RIGHT", gap, 0)
+      prev, gap = b, 4
+    end
+  end
+  local h = self.searchHolder
+  h:ClearAllPoints()
+  h:SetPoint("LEFT", prev, "RIGHT", prev == self.title and 10 or 6, 0)
+  h:SetPoint("RIGHT", self.closeButton, "LEFT", -6, 0)
+end
+
 function Window:BuildSearch()
   local nc = NC()
   local holder = CreateFrame("Frame", nil, self.frame)
   holder:SetHeight(18)
-  holder:SetPoint("LEFT", self.title, "RIGHT", 10, 0)
-  holder:SetPoint("RIGHT", self.viewButton, "LEFT", -6, 0)
   nc:StyleFrame(holder, { bg = "bgAlt" })
   local e = CreateFrame("EditBox", (self.frame:GetName() or "NyteBagsWindow") .. "Search", holder)
   e:SetPoint("TOPLEFT", 1, -1)
