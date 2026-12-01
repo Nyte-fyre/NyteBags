@@ -364,11 +364,17 @@ local function stripTooltip(b)
   if b.isKeyring then
     GameTooltip:SetText("Keyring")
     GameTooltip:AddLine(NB.keyringOpen and "Click to hide the keyring." or "Click to show the keyring.", 0.8, 0.8, 0.8, true)
+  elseif b.isEmptySlot then
+    GameTooltip:SetText("Empty bag slot")
+    GameTooltip:AddLine("Drop a bag here to equip it.", 0.8, 0.8, 0.8, true)
   else
     local used, total = w.model:Counts(bag)
     GameTooltip:SetText(API.BagName(bag) or (bag == API.BACKPACK and "Backpack") or ("Bag " .. bag))
     GameTooltip:AddLine(string.format("%d of %d slots free", total - used, total), 0.8, 0.8, 0.8)
     GameTooltip:AddLine(w.filterBag == bag and "Click to show all bags." or "Click to show only this bag.", 0.8, 0.8, 0.8, true)
+    if API.BagInvSlot(bag) then
+      GameTooltip:AddLine("Drag to remove it (it has to be empty), or drop a bag here to swap.", 0.8, 0.8, 0.8, true)
+    end
   end
   GameTooltip:Show()
 end
@@ -385,7 +391,21 @@ function Window:StripButton(i)
   b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
   nc:StyleIcon(b.icon, { noInset = true })
   b.nyteWindow = self
+  b:RegisterForDrag("LeftButton")
+  -- pick the bag up / put the bag on the cursor in this slot, like the
+  -- default bag bar
+  b:SetScript("OnDragStart", function(btn)
+    if not btn.isKeyring then API.PickupBag(btn.nyteBag) end
+  end)
+  b:SetScript("OnReceiveDrag", function(btn)
+    if not btn.isKeyring then API.PutInBagSlot(btn.nyteBag) end
+  end)
   b:SetScript("OnClick", function(btn)
+    if not btn.isKeyring and API.CursorHasItem() then
+      API.PutInBagSlot(btn.nyteBag)
+      return
+    end
+    if btn.isEmptySlot then return end
     if btn.isKeyring then
       if NB.SetKeyring then NB.SetKeyring(not NB.keyringOpen) end
     else
@@ -394,7 +414,7 @@ function Window:StripButton(i)
     if btn:IsMouseOver() then stripTooltip(btn) end
   end)
   b:SetScript("OnEnter", function(btn)
-    if not btn.isKeyring then
+    if not btn.isKeyring and not btn.isEmptySlot then
       self.hoverBag = btn.nyteBag
       self:ApplyDimAll()
     end
@@ -412,13 +432,18 @@ end
 function Window:RefreshStrip(opts)
   local bags = {}
   for _, bag in ipairs(self.model.bagList) do
-    if not API.IsKeyring(bag) and (self.model.sizes[bag] or 0) > 0 then bags[#bags + 1] = bag end
+    -- empty bag slots too (bags window), so a new bag can be dropped in
+    if not API.IsKeyring(bag) and ((self.model.sizes[bag] or 0) > 0
+        or (self.kind == "bags" and API.BagInvSlot(bag))) then
+      bags[#bags + 1] = bag
+    end
   end
   local i = 0
   for _, bag in ipairs(bags) do
     i = i + 1
     local b = self:StripButton(i)
     b.nyteBag, b.isKeyring = bag, false
+    b.isEmptySlot = (self.model.sizes[bag] or 0) == 0
     b.icon:SetTexture(API.BagIcon(bag) or API.ICON_EMPTY_BAG)
     b:ClearAllPoints()
     b:SetPoint("LEFT", self.strip, "LEFT", (i - 1) * (STRIP_BUTTON + 3), 0)
@@ -427,7 +452,7 @@ function Window:RefreshStrip(opts)
   if API.KEYRING and self.kind == "bags" then
     i = i + 1
     local b = self:StripButton(i)
-    b.nyteBag, b.isKeyring = API.KEYRING, true
+    b.nyteBag, b.isKeyring, b.isEmptySlot = API.KEYRING, true, false
     b.icon:SetTexture(API.ICON_KEYRING)
     b:ClearAllPoints()
     b:SetPoint("LEFT", self.strip, "LEFT", (i - 1) * (STRIP_BUTTON + 3) + 6, 0)

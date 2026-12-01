@@ -389,6 +389,38 @@ function API.BagIcon(bag)
 end
 
 ---------------------------------------------------------------------------
+-- Equipping and removing bags from the bag strip (the same calls as the
+-- default bag bar). The game itself refuses a bag that isn't empty.
+---------------------------------------------------------------------------
+local PickupBagFn = fn("PickupBagFromSlot") or fn("C_Container.PickupBagFromSlot")
+local PutItemInBagFn = fn("PutItemInBag") or fn("C_Container.PutItemInBag")
+local CursorHasItemFn = fn("CursorHasItem")
+
+-- Inventory slot of a removable bag (not the backpack, bank main or keyring).
+function API.BagInvSlot(bag)
+  if bag == API.BACKPACK or API.IsKeyring(bag) then return nil end
+  if API.BANK_MAIN ~= nil and bag == API.BANK_MAIN then return nil end
+  local inv = API.Plain(try(ContainerToInvFn, bag))
+  return type(inv) == "number" and inv > 0 and inv or nil
+end
+
+function API.PickupBag(bag)
+  local inv = API.BagInvSlot(bag)
+  if not (inv and PickupBagFn) then return false end
+  return (pcall(PickupBagFn, inv))
+end
+
+function API.PutInBagSlot(bag)
+  local inv = API.BagInvSlot(bag)
+  if not (inv and PutItemInBagFn) then return false end
+  return (pcall(PutItemInBagFn, inv))
+end
+
+function API.CursorHasItem()
+  return CursorHasItemFn and API.Plain(try(CursorHasItemFn)) == true or false
+end
+
+---------------------------------------------------------------------------
 -- Detection report
 ---------------------------------------------------------------------------
 -- Every function the later milestones might use (true/false in info.functions).
@@ -432,7 +464,8 @@ API.FUNCTIONS = {
   -- misc
   "C_EventUtils.IsEventValid", "C_XMLUtil.GetTemplateInfo", "SetItemButtonTexture", "SetItemButtonCount",
   "SetItemButtonQuality", "SetItemButtonDesaturated", "SetItemButtonTextureVertexColor", "IsShiftKeyDown",
-  "C_TooltipInfo.GetBagItem", "CursorHasItem", "ClearCursor",
+  "C_TooltipInfo.GetBagItem", "CursorHasItem", "ClearCursor", "PickupBagFromSlot", "PutItemInBag",
+  "C_Container.PickupBagFromSlot", "C_Container.PutItemInBag",
 }
 
 -- Blizzard frames worth knowing about (exists / protected).

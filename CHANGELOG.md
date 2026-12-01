@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.2 (2026-12-01)
+- Fixed: bags couldn't be removed or equipped from the bag buttons under the title. Drag a bag off to pick it up (the game only lets you remove an empty bag), and drop or click a bag onto a slot to equip or swap it. Empty bag slots now show in the strip so you have somewhere to drop a new bag.
+
 ## 0.8.1 (2026-12-01)
 - With NyteCore 0.8.0 or newer, the bag and bank windows are saved by their top-left corner (NyteCore's new mover anchor), replacing Nyte Bags' own workaround. Saved spots convert once. With older NyteCore the 0.7.1 workaround still runs, so the title bar stays still either way.
 

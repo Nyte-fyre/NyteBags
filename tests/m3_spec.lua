@@ -78,12 +78,14 @@ ToggleAllBags()
 
 -- Bag strip
 local strip = w.stripButtons
-check(#strip == 6, "strip: 5 bags with slots + keyring (" .. #strip .. ")") -- bag 3 has no slots in the mock
+check(#strip == 7, "strip: 6 bag slots + keyring (" .. #strip .. ")") -- bag 3 has no bag equipped in the mock
 check(strip[1].nyteBag == 0, "backpack first")
 local byBag = {}
 for _, b in ipairs(strip) do if b.shown then byBag[b.isKeyring and "key" or b.nyteBag] = b end end
 check(byBag[0] and byBag[1] and byBag[2] and byBag[4] and byBag[5] and byBag.key, "a button per bag and the keyring")
-check(byBag[3] == nil, "bag with no slots has no button")
+check(byBag[3] and byBag[3].isEmptySlot and not byBag[0].isEmptySlot, "empty bag slot shown (to drop a bag in)")
+byBag[3].scripts.OnClick(byBag[3])
+check(w.filterBag == nil, "clicking an empty slot doesn't filter")
 byBag[1].scripts.OnClick(byBag[1])
 check(w.filterBag == 1 and lit("1:1") and not lit("0:2"), "click: only that bag lit")
 byBag[1].scripts.OnClick(byBag[1])

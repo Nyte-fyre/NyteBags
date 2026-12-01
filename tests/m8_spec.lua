@@ -20,6 +20,11 @@ C_Bank.AutoDepositItemsIntoBank = function(bankType)
 end
 C_Bank.DoesBankTypeSupportAutoDeposit = function() return true end
 Enum.BankType = { Character = 0, Guild = 1, Account = 2 }
+-- equipping / removing bags (the default bag bar's calls)
+local picked, put, cursorItem = {}, {}, false
+_G.PickupBagFromSlot = function(inv) picked[#picked + 1] = inv end
+_G.PutItemInBag = function(inv) put[#put + 1] = inv end
+_G.CursorHasItem = function() return cursorItem end
 
 local ns = M.loadToc(ROOT, "NyteBags")
 M.fire("ADDON_LOADED", "NyteBags")
@@ -151,6 +156,28 @@ M.runTimers()
 local last = ns.session.deposits[#ns.session.deposits]
 check(#deposits == 2 and last.ok == false and last.err:find("blocked", 1, true), "a failing call is logged, not thrown")
 M.closeBank()
+
+---------------------------------------------------------------------------
+-- Bag strip: drag a bag off, drop or click a bag onto a slot
+---------------------------------------------------------------------------
+w:Hide()
+ToggleAllBags()
+local byBag = {}
+for _, b in ipairs(w.stripButtons) do if b.shown then byBag[b.isKeyring and "key" or b.nyteBag] = b end end
+byBag[2].scripts.OnDragStart(byBag[2])
+check(picked[1] == 32, "dragging bag 2 picks it up (inventory slot 32)")
+byBag[0].scripts.OnDragStart(byBag[0])
+byBag.key.scripts.OnDragStart(byBag.key)
+check(#picked == 1, "the backpack and keyring can't be picked up")
+byBag[3].scripts.OnReceiveDrag(byBag[3])
+check(put[1] == 33, "dropping a bag on the empty slot equips it")
+cursorItem = true
+byBag[1].scripts.OnClick(byBag[1])
+check(put[2] == 31 and w.filterBag == nil, "clicking a slot with a bag on the cursor puts it in (no filter)")
+cursorItem = false
+byBag[1].scripts.OnClick(byBag[1])
+check(w.filterBag == 1 and #put == 2, "a normal click still filters")
+byBag[1].scripts.OnClick(byBag[1])
 
 M.fire("PLAYER_LOGOUT")
 check(M.findUnsaveable(NyteBagsDB) == nil, "settings DB saveable: " .. tostring((M.findUnsaveable(NyteBagsDB))))
