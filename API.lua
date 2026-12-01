@@ -321,6 +321,30 @@ function API.CloseBank()
   if CloseBankFn then pcall(CloseBankFn) end
 end
 
+-- Reagents into the character bank, the same call as the default bank's
+-- "Deposit All Reagents" button. Returns true, or false + reason.
+local AutoDepositFn = fn("C_Bank.AutoDepositItemsIntoBank")
+local SupportsDepositFn = fn("C_Bank.DoesBankTypeSupportAutoDeposit")
+local function characterBankType()
+  local t = Enum and Enum.BankType and Enum.BankType.Character
+  return type(t) == "number" and t or 0
+end
+
+function API.CanDepositReagents()
+  if not AutoDepositFn then return false end
+  if not SupportsDepositFn then return true end
+  local ok, yes = pcall(SupportsDepositFn, characterBankType())
+  if not ok then return true end -- can't tell: let the click try
+  return API.Plain(yes) ~= false
+end
+
+function API.DepositReagents()
+  if not AutoDepositFn then return false, "no C_Bank.AutoDepositItemsIntoBank" end
+  local ok, err = pcall(AutoDepositFn, characterBankType())
+  if not ok then return false, tostring(err) end
+  return true
+end
+
 ---------------------------------------------------------------------------
 -- Footer: tracked currencies (the ones the player picked to show on the
 -- backpack). Each { name, quantity, icon }.

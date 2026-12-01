@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 (2026-12-01)
+- **Drag the windows:** drag the bag or bank window by its title bar, edges or footer. The spot is saved per profile, the same place Move windows saves it. New setting: Lock windows (no dragging).
+- **Deposit reagents:** a Reagents button on the bank window moves crafting reagents from your bags into the bank, the same as the default bank's Deposit All Reagents. New setting: Deposit reagents when the bank opens (off by default).
+
 ## 0.7.2 (2026-11-30)
 - Title bar order is now Bags, View, Sort, search box, close (the bank window puts Default after Sort). View and Sort sit next to the title, so they no longer shift when the window gets wider or narrower.
 

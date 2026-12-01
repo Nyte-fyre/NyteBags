@@ -41,6 +41,8 @@ local DEFAULTS = {
   markJunk = true,          -- grey items: coin icon, dimmer
   showNew = true,           -- newly looted items tinted until hovered
   autoSellJunk = false,     -- sell grey items when a vendor opens
+  autoDepositReagents = false, -- deposit reagents when the bank opens
+  lockWindows = false,      -- true: windows can't be dragged (the Move windows mode still works)
 }
 
 -- One grid <-> category sections, for both windows.

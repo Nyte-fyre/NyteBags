@@ -122,11 +122,16 @@ function Window.New(model, opts)
   f:SetToplevel(true)
   f:SetClampedToScreen(true)
   f:EnableMouse(true)
+  f:SetMovable(true)
+  f:RegisterForDrag("LeftButton")
   nc:StyleFrame(f)
 
   local w = setmetatable({ frame = f, model = model, kind = opts.kind, holders = {}, shownKeys = {},
     dirty = true, terms = {}, stripButtons = {}, headers = {}, keySection = {} }, Window)
   f.nyteWindow = w
+  -- drag the window by any empty spot (title bar, edges, footer)
+  f:SetScript("OnDragStart", function() w:StartDrag() end)
+  f:SetScript("OnDragStop", function() w:StopDrag() end)
 
   -- title bar
   local title = nc:CreateText(f, opts.title or "Bags", "section", "accent")
@@ -499,11 +504,21 @@ function Window:Resize(w, h)
   if type(left) ~= "number" or type(top) ~= "number" or not f:IsShown() then return end
   local fs = f:GetEffectiveScale() or 1
   local us = UIParent:GetEffectiveScale() or 1
+  if fs <= 0 or us <= 0 then return end
+  -- new center, in UIParent units
+  self:PlaceCenter((left + w / 2) * fs / us, (top - h / 2) * fs / us)
+end
+
+-- Anchors the window CENTER at screen point (cx, cy) (UIParent units) and
+-- saves that spot the way NyteCore's mover does (CENTER offset from
+-- UIParent's center, in profile.nyteMovers[id]), so reloads keep it.
+function Window:PlaceCenter(cx, cy)
+  local f = self.frame
+  local fs = f:GetEffectiveScale() or 1
+  local us = UIParent:GetEffectiveScale() or 1
   local ux, uy = UIParent:GetCenter()
-  if type(ux) ~= "number" or fs <= 0 or us <= 0 then return end
-  -- new center, as an offset from the screen center in UIParent units
-  local x = (left + w / 2) * fs / us - ux
-  local y = (top - h / 2) * fs / us - uy
+  if type(ux) ~= "number" or type(cx) ~= "number" or fs <= 0 or us <= 0 then return end
+  local x, y = cx - ux, cy - uy
   f:ClearAllPoints()
   f:SetPoint("CENTER", UIParent, "CENTER", x * us / fs, y * us / fs)
   local p = NB.db and NB.db.profile
@@ -511,6 +526,30 @@ function Window:Resize(w, h)
     if type(p.nyteMovers) ~= "table" then p.nyteMovers = {} end
     p.nyteMovers[self.moverId] = { x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
   end
+end
+
+-- Dragging the window itself (unless "Lock windows" is on).
+function Window:StartDrag()
+  local f = self.frame
+  if NB.db and NB.db.profile.lockWindows then return end
+  if InCombatLockdown and InCombatLockdown() and f:IsProtected() then return end
+  self.dragging = true
+  f:StartMoving()
+end
+
+function Window:StopDrag()
+  if not self.dragging then return end
+  self.dragging = false
+  local f = self.frame
+  f:StopMovingOrSizing()
+  -- the mover owns the position: don't let the game's layout cache keep it
+  if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end
+  local cx, cy = f:GetCenter()
+  if type(cx) ~= "number" or type(cy) ~= "number" then return end
+  local fs = f:GetEffectiveScale() or 1
+  local us = UIParent:GetEffectiveScale() or 1
+  if us <= 0 then return end
+  self:PlaceCenter(cx * fs / us, cy * fs / us)
 end
 
 -- Section headers (a pool of font strings on the content frame).

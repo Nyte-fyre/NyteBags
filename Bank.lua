@@ -72,8 +72,23 @@ function Bank.Setup(NC)
   end)
   default:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   w.defaultButton = default
-  -- Bank, View, Sort, Default, then the search box
+  -- Deposit All Reagents, like the default bank's button
+  local deposit = NC:CreateButton(w.frame, "Reagents", function() Bank.DepositReagents("button") end, 64)
+  deposit:SetHeight(18)
+  deposit:HookScript("OnEnter", function(btn)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+    GameTooltip:SetText("Deposit all reagents")
+    GameTooltip:AddLine("Moves crafting reagents from your bags into the bank.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Settings: do it every time the bank opens.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  deposit:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  deposit:SetShown(API.CanDepositReagents())
+  w.depositButton = deposit
+  -- Bank, View, Sort, Default, Reagents, then the search box
   table.insert(w.titleButtons, default)
+  table.insert(w.titleButtons, deposit)
   w:LayoutTitleBar()
 
   w.moverId = "bags:bank"
@@ -100,8 +115,38 @@ end
 function Bank.Opened()
   Bank.HideBlizzard()
   if NB.bankWindow then NB.bankWindow:Show() end
+  if NB.db and NB.db.profile.autoDepositReagents and C_Timer then
+    -- a moment later, once the bank's contents have arrived
+    C_Timer.After(0.3, function()
+      if NB.bank.available then Bank.DepositReagents("auto") end
+    end)
+  end
   -- Blizzard shows its frame from the same event; read its state a frame later
   if NB.session and not NB.session.bankCheck and C_Timer then C_Timer.After(0, Bank.Check) end
+end
+
+-- how: "button" or "auto". Each try goes into the session log with the
+-- bag slots used before and a moment after, to see whether it worked.
+function Bank.DepositReagents(how)
+  if not NB.bank.available then return false end
+  local before = NB.bags and NB.bags:Counts() or 0
+  local ok, err = API.DepositReagents()
+  local s = NB.session
+  local entry
+  if s then
+    s.deposits = s.deposits or {}
+    if #s.deposits < 30 then
+      entry = { how = how, ok = ok, err = err, usedBefore = before }
+      s.deposits[#s.deposits + 1] = entry
+    end
+  end
+  if entry and C_Timer then
+    C_Timer.After(1.5, function() entry.usedAfter = NB.bags and NB.bags:Counts() or 0 end)
+  end
+  if not ok and how == "button" then
+    print("|cff8a7dffNyte Bags|r: couldn't deposit reagents (" .. tostring(err) .. ").")
+  end
+  return ok
 end
 
 -- One-time record (session log) of how Blizzard's bank behaves here.

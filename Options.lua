@@ -114,8 +114,13 @@ function Options.Build(parent)
     NC:ResetMover("bags:bank")
   end, 130)
   reset:SetPoint("LEFT", move, "RIGHT", 6, 0)
-  local note = NC:CreateText(parent, "Profiles, import and export: Profiles tab.", "small", "textDim")
-  note:SetPoint("TOPLEFT", move, "BOTTOMLEFT", 0, -8)
+  local lock = NC:CreateCheck(parent, "Lock windows (no dragging)", function() return profile().lockWindows == true end,
+    function(v) profile().lockWindows = v and true or false end, LEFT_W)
+  lock:SetPoint("TOPLEFT", move, "BOTTOMLEFT", 0, -6)
+  local note = NC:CreateText(parent, "Drag a window by its title bar or edge. Profiles, import and export: Profiles tab.",
+    "small", "textDim")
+  note:SetWidth(LEFT_W)
+  note:SetPoint("TOPLEFT", lock, "BOTTOMLEFT", 0, -6)
   Options.moveButton, Options.resetButton = move, reset
 
   -- right column; your categories last, because the list grows
@@ -131,9 +136,11 @@ function Options.Build(parent)
     NC:CreateCheck(parent, "Quest items (gold border, ! starts a quest)", getOn("showQuest"), set("showQuest"), RIGHT_W),
     NC:CreateCheck(parent, "Junk: coin and dimmer icon", getOn("markJunk"), set("markJunk"), RIGHT_W),
     NC:CreateCheck(parent, "Tint new items until hovered", getOn("showNew"), set("showNew"), RIGHT_W),
-    NC:CreateHeader(parent, "Vendor", RIGHT_W),
+    NC:CreateHeader(parent, "Vendor and bank", RIGHT_W),
     NC:CreateCheck(parent, "Sell junk automatically", function() return profile().autoSellJunk == true end,
       set("autoSellJunk"), RIGHT_W),
+    NC:CreateCheck(parent, "Deposit reagents when the bank opens",
+      function() return profile().autoDepositReagents == true end, set("autoDepositReagents"), RIGHT_W),
     NC:CreateHeader(parent, "Your categories", RIGHT_W),
     box,
   }
