@@ -77,6 +77,9 @@ def main():
             lines += [f"  - {t}" for t in s.get("merchantTrace")]
         if s.get("junkSales"):
             lines.append(f"junk sales: {s.get('junkSales')}")
+        if s.get("blocked"):
+            for b in s.get("blocked"):
+                lines.append(f"BLOCKED: {b}")
         if s.get("deposits"):
             lines.append(f"reagent deposits: {s.get('deposits')}")
         if s.get("bankCheck"):

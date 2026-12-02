@@ -573,6 +573,38 @@ local function bankClosed()
 end
 
 local handlers = {}
+
+-- The game blocked something and blamed Nyte Bags: record what was secure
+-- at that moment (kept in the session log even if the taint log is wiped
+-- by a reload). Reads only.
+local function secureVar(tbl, key)
+  local f = _G.issecurevariable
+  if not f then return "n/a" end
+  local ok, yes, by
+  if tbl == nil then ok, yes, by = pcall(f, key) else ok, yes, by = pcall(f, tbl, key) end
+  if not ok then return "error" end
+  return yes and "secure" or ("tainted by " .. tostring(by))
+end
+local function onBlocked(event, addon, func)
+  if addon ~= addonName or not session then return end
+  session.blocked = session.blocked or {}
+  if #session.blocked >= 20 then return end
+  local bankPanel = _G.BankFrame and _G.BankFrame.BankPanel
+  local globals = {}
+  for _, name in ipairs(Mirror.NAMES) do globals[name] = secureVar(nil, name) end
+  local recent = {}
+  for i = math.max(1, #session.hookLog - 11), #session.hookLog do recent[#recent + 1] = session.hookLog[i] end
+  session.blocked[#session.blocked + 1] = {
+    t = math.floor(now() - session.t0), event = event, func = tostring(func), combat = inCombat(),
+    atBank = NB.bank.available, merchant = _G.MerchantFrame and _G.MerchantFrame:IsShown() or false,
+    bankType = bankPanel and secureVar(bankPanel, "bankType") or "no BankPanel",
+    bankShown = _G.BankFrame and _G.BankFrame:IsShown() or false,
+    globals = globals, recentCalls = recent,
+  }
+  chat(RED .. "the game blocked " .. tostring(func) .. "|r (saved in the Nyte Bags log; please report it).")
+end
+handlers.ADDON_ACTION_BLOCKED = function(addon, func) onBlocked("ADDON_ACTION_BLOCKED", addon, func) end
+handlers.ADDON_ACTION_FORBIDDEN = function(addon, func) onBlocked("ADDON_ACTION_FORBIDDEN", addon, func) end
 handlers.BAG_UPDATE = function(bag) markDirty(bag) end
 handlers.BAG_UPDATE_DELAYED = function() flushAll() end
 -- (bag, slot) for a container item; (inventorySlot) with no second value

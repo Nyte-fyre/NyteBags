@@ -179,6 +179,13 @@ byBag[1].scripts.OnClick(byBag[1])
 check(w.filterBag == 1 and #put == 2, "a normal click still filters")
 byBag[1].scripts.OnClick(byBag[1])
 
+-- The game blocking an action and blaming Nyte Bags is logged
+M.fire("ADDON_ACTION_BLOCKED", "SomeOtherAddon", "CastSpell()")
+check(ns.session.blocked == nil, "other addons' blocks ignored")
+M.fire("ADDON_ACTION_BLOCKED", "NyteBags", "UseContainerItem()")
+local bl = ns.session.blocked and ns.session.blocked[1]
+check(bl and bl.func == "UseContainerItem()" and bl.bankType and bl.globals.OpenAllBags, "block logged with what was secure")
+
 M.fire("PLAYER_LOGOUT")
 check(M.findUnsaveable(NyteBagsDB) == nil, "settings DB saveable: " .. tostring((M.findUnsaveable(NyteBagsDB))))
 check(M.findUnsaveable(NyteBagsProbeDB) == nil, "probe DB saveable: " .. tostring((M.findUnsaveable(NyteBagsProbeDB))))
