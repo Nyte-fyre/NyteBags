@@ -441,21 +441,119 @@ _G.C_CurrencyInfo = { GetBackpackCurrencyInfo = function(i)
   if i == 1 then return { name = "Honor", quantity = 1500, iconFileID = 1455894 } end
 end }
 M.hooks = {}
+M.hookWrappers = {}
 _G.hooksecurefunc = function(name, fn)
   local orig = _G[name]
   M.hooks[name] = true
-  _G[name] = function(...) local r = { orig(...) } fn(...) return unpack(r) end
+  local wrapper = function(...) local r = { orig(...) } fn(...) return unpack(r) end
+  M.hookWrappers[wrapper] = name
+  _G[name] = wrapper
 end
--- Blizzard's bag functions: record every call that reaches them.
+-- true when a Blizzard bag global is still Blizzard's (or only post-hooked)
+function M.untouched(name)
+  local g = _G[name]
+  if g == M.blizzOriginals[name] then return true end
+  return M.hookWrappers[g] == name
+end
+-- Blizzard's bag system, as on retail (individual bags): one frame per bag
+-- (ContainerFrame1 = backpack ... ContainerFrame6 = reagent bag,
+-- ContainerFrame7 = keyring), the frame that opened them all, and the
+-- internal calls going through the globals (so post-hooks see them, as in
+-- game). Every top-level call is one game frame: GetTime moves on.
 M.blizz = {}
-for _, name in ipairs({ "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
-  "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "IsBagOpen" }) do
-  _G[name] = function(a1)
-    M.blizz[#M.blizz + 1] = name .. "(" .. tostring(a1) .. ")"
-    if name == "IsBagOpen" then return false end
+M.bagFrames = {}
+local FRAME_OF = { [0] = 1, [1] = 2, [2] = 3, [3] = 4, [4] = 5, [5] = 6, [-1] = 7 }
+for id, n in pairs(FRAME_OF) do
+  local f = CreateFrame("Frame", "ContainerFrame" .. n, UIParent)
+  f.shown = false
+  f:SetID(id)
+  M.bagFrames[id] = f
+end
+CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent).shown = false
+local opener
+local depth = 0
+local function blizzard(name, fn)
+  _G[name] = function(...)
+    if depth == 0 then M.now = M.now + 0.01 end
+    M.blizz[#M.blizz + 1] = name .. "(" .. tostring((...)) .. ")"
+    depth = depth + 1
+    local r = { fn(...) }
+    depth = depth - 1
+    return unpack(r)
   end
 end
-CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent)
+local function bagSize(id)
+  if id == -1 or id == 0 then return 1 end
+  local n = C_Container.GetContainerNumSlots(id)
+  return type(n) == "number" and n or 0
+end
+M.allowedToOpen = true
+local function playerOpen()
+  for id = 0, 5 do if M.bagFrames[id]:IsShown() then return true end end
+  return false
+end
+-- a query: no new frame, not logged
+_G.IsBagOpen = function(id) local f = M.bagFrames[id] return f ~= nil and f:IsShown() end
+blizzard("OpenBag", function(id)
+  if not M.allowedToOpen then return end
+  local f = M.bagFrames[id]
+  if f and bagSize(id) > 0 then f:Show() end
+end)
+blizzard("CloseBag", function(id)
+  local f = M.bagFrames[id]
+  if f and f:IsShown() then f:Hide() return true end
+  return false
+end)
+blizzard("OpenBackpack", function() OpenBag(0) end)
+blizzard("CloseBackpack", function() return CloseBag(0) end)
+blizzard("ToggleBag", function(id)
+  if not M.allowedToOpen then return end
+  local f = M.bagFrames[id]
+  if not f then return end
+  if f:IsShown() then
+    if id == 0 then CloseAllBags() else f:Hide() end
+  else
+    OpenBag(id)
+  end
+end)
+blizzard("ToggleBackpack", function()
+  if not M.allowedToOpen then return end
+  if M.bagFrames[0]:IsShown() then CloseAllBags() else ToggleBag(0) end
+end)
+blizzard("OpenAllBags", function(frame)
+  if not M.allowedToOpen then return end
+  if playerOpen() then return end
+  if frame and not opener then opener = frame:GetName() end
+  OpenBackpack()
+  for id = 1, 5 do OpenBag(id) end
+end)
+blizzard("CloseAllBags", function(frame)
+  if frame and frame:GetName() ~= opener then return false end
+  opener = nil
+  local closed = CloseBackpack()
+  for id = 1, 5 do closed = CloseBag(id) or closed end
+  closed = CloseBag(-1) or closed
+  return closed
+end)
+blizzard("ToggleAllBags", function()
+  if not M.allowedToOpen then return end
+  local any = false
+  if IsBagOpen(0) then any = true CloseBackpack() end
+  if IsBagOpen(-1) then any = true CloseBag(-1) end
+  for id = 1, 5 do
+    if IsBagOpen(id) then any = true CloseBag(id) end
+  end
+  if not any then
+    OpenBackpack()
+    for id = 1, 5 do OpenBag(id) end
+  end
+end)
+_G.ContainerFrame_AllowedToOpenBags = function() return M.allowedToOpen end
+M.blizzOriginals = {}
+for _, name in ipairs({ "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
+  "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "IsBagOpen" }) do
+  M.blizzOriginals[name] = _G[name]
+end
 -- Blizzard's BankFrame as on retail: OnShow opens the bags, OnHide closes
 -- them and ends the interaction; it starts hidden.
 local bankFrame = CreateFrame("Frame", "BankFrame", UIParent)

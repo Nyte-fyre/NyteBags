@@ -792,7 +792,8 @@ function Window:OnShow()
     self:UpdateFooter()
   end
   self:UpdateCombat()
-  playSound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_OPEN)
+  -- quiet when Blizzard's own (hidden) bags just played theirs
+  if not self.quietSound then playSound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_OPEN) end
   if self.onShow then self.onShow(self) end
 end
 
@@ -820,7 +821,7 @@ function Window:OnHide()
   self.filterBag, self.hoverBag = nil, nil
   self:SetSearch("")
   self:UpdateStripStates()
-  playSound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_CLOSE)
+  if not self.quietSound then playSound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_CLOSE) end
   if self.onHide then self.onHide(self) end
 end
 

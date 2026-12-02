@@ -26,7 +26,7 @@ check(special.NyteBagsBankFrame, "Escape closes the bank window")
 -- Open the bank
 M.openBank()
 check(bw:IsShown(), "bank window opens with the bank")
-check(w:IsShown() and ns.Takeover.opener == "BankFrame", "bags open too, owned by the bank")
+check(w:IsShown() and IsBagOpen(0), "bags open too (Blizzard's OpenAllBags(BankFrame))")
 check(BankFrame:IsShown(), "Blizzard's bank stays open behind the scenes")
 check(BankFrame.alpha == 0, "but invisible")
 local pt = BankFrame.points[#BankFrame.points]
@@ -110,7 +110,7 @@ local before = M.bankCloses
 bw.closeButton.scripts.OnClick(bw.closeButton)
 check(not bw:IsShown() and M.bankCloses == before + 1, "x ends the bank interaction")
 M.closeBank()
-check(not w:IsShown() and ns.Takeover.opener == nil, "bags close with the bank")
+check(not w:IsShown() and not IsBagOpen(0), "bags close with the bank")
 check(not ns.bank.available, "bank marked closed")
 
 -- Walking away: server closes, we don't call CloseBankFrame ourselves
@@ -126,7 +126,6 @@ check(not w:IsShown(), "bags closed by Blizzard's OnHide")
 -- Bags opened by the player before visiting the bank stay open afterwards
 ToggleAllBags()
 M.openBank()
-check(ns.Takeover.opener == nil, "bags already open: the bank doesn't own them")
 M.closeBank()
 check(w:IsShown() and not bw:IsShown(), "bank closes, bags stay open")
 w:Hide()

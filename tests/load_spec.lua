@@ -46,7 +46,13 @@ check(API.has.reagentBag and API.has.keyring and API.has.bankTabs and API.has.ac
 check(API.has.sortBags and API.has.itemButtonTemplate == "ItemButton", "sort and template detected")
 check(info.events.BAG_UPDATE_DELAYED == true and info.events.PLAYERREAGENTBANKSLOTS_CHANGED == false, "events checked")
 check(info.constants["Enum.BagIndex"].ReagentBag == 5, "bag enum saved")
-check(ns.Takeover.installed and ns.Takeover.originals.ToggleAllBags and ns.Takeover.originals.IsBagOpen, "Blizzard bag functions taken over")
+check(ns.Mirror.installed and M.hooks.ToggleAllBags and M.hooks.OpenAllBags and M.hooks.CloseBag, "Blizzard bag functions post-hooked")
+for _, name in ipairs({ "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
+  "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "IsBagOpen" }) do
+  check(M.untouched(name), name .. " never replaced (a replaced one taints the bank and blocks item use)")
+end
+check(ContainerFrame1.parent == ns.Mirror.hiddenParent and ContainerFrameCombinedBags.parent == ns.Mirror.hiddenParent
+  and not ns.Mirror.hiddenParent.shown, "Blizzard's bag frames parented to a hidden frame")
 for _, c in ipairs(M.created) do
   check(c.template == nil, "no item buttons before the window opens (" .. tostring(c.template) .. ")")
 end
@@ -153,7 +159,9 @@ M.printed = {}
 SlashCmdList.NYTEBAGS("log")
 check(printedContains("Blizzard bag calls"), "log command")
 ToggleAllBags()
-check(session.hooks.ToggleAllBags == 1 and session.hookLog[1]:find("ToggleAllBags", 1, true), "bag call logged")
+local logged = false
+for _, l in ipairs(session.hookLog) do if l:find("ToggleAllBags", 1, true) then logged = true end end
+check(session.hooks.ToggleAllBags == 1 and logged, "bag call logged")
 SlashCmdList.NYTEBAGS("bogus")
 check(printedContains("/nytebags dump"), "help on unknown command")
 

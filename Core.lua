@@ -339,17 +339,24 @@ function NB.PrintApi()
 end
 
 ---------------------------------------------------------------------------
--- Opening and closing. Blizzard's bag functions are replaced (the way
--- Bagnon does it), so B, the bag bar, vendors, the mailbox and the bank
--- open the Nyte window and Blizzard's bag frames are never opened at all.
--- Their frames aren't touched. Calls for bags that aren't ours (bank tabs)
--- go to Blizzard's original. The first in-game run showed who calls what:
---   B -> ToggleAllBags; bag bar -> ToggleBag(0..5) / ToggleBackpack;
---   keyring button -> ToggleBag(-1); bank / vendor / mail ->
---   OpenAllBags(frame) and CloseAllBags(frame).
+-- Opening and closing. Blizzard's bag functions are NOT replaced: Blizzard
+-- code calls them (BankFrame's OnShow calls OpenAllBags, then sets the
+-- bank type that right-click deposits and item use read), so a replaced
+-- function taints that and the game blocks using items at the bank (seen
+-- in game in 0.8.2: a recipe right-clicked at the bank was blocked).
+--
+-- Instead Blizzard opens and closes its own bag frames as usual, out of
+-- sight (they're parented to a hidden frame, a widget call only), and
+-- hooksecurefunc post-hooks open and close the Nyte window to match. One
+-- key press or event can call several of them (ToggleAllBags closes each
+-- bag), so calls in the same frame (same GetTime) are read together:
+--   a toggle flips the window from how it was before the first call;
+--   an open shows it if Blizzard's bags are open;
+--   a close hides it if Blizzard's bags are now closed.
+-- Nothing here ever calls Blizzard's bag functions.
 ---------------------------------------------------------------------------
-local Takeover = { originals = {}, opener = nil, installed = false }
-NB.Takeover = Takeover
+local Mirror = { installed = false, frames = {} }
+NB.Mirror = Mirror
 
 local function logCall(name, a1)
   if not session then return end
@@ -378,23 +385,7 @@ local function isPlayerBag(id)
   return false
 end
 
-local function frameName(frame)
-  if type(frame) ~= "table" or not frame.GetName then return nil end
-  local ok, name = pcall(frame.GetName, frame)
-  return ok and name or nil
-end
-
 local function shown() return NB.window ~= nil and NB.window:IsShown() end
-
-local function showBags()
-  if NB.window and allowedToOpen() then NB.window:Show() end
-end
-
-local function hideBags()
-  local was = shown()
-  if NB.window then NB.window:Hide() end
-  return was
-end
 
 local function setKeyring(on)
   if not API.KEYRING or NB.keyringOpen == on then return end
@@ -404,83 +395,131 @@ local function setKeyring(on)
 end
 NB.SetKeyring = setKeyring
 
-local R = {}
-function R.ToggleAllBags()
-  if shown() then hideBags() else showBags() end
+-- Are Blizzard's (hidden) bag frames open? Reads only.
+local function blizzardOpen()
+  local isOpen = _G.IsBagOpen
+  if type(isOpen) ~= "function" then return false end
+  for _, bag in ipairs(API.PlayerBags()) do
+    local ok, v = pcall(isOpen, bag)
+    if ok and v then return true end
+  end
+  return false
 end
-function R.OpenAllBags(frame)
-  if shown() then return end
-  local name = frameName(frame)
-  if name and not Takeover.opener then Takeover.opener = name end
-  showBags()
+Mirror.BlizzardOpen = blizzardOpen
+
+local burst
+local function begin()
+  local t = GetTime and GetTime() or 0
+  if not burst or burst.t ~= t then
+    burst = { t = t, before = shown(), keyBefore = NB.keyringOpen and true or false }
+  end
+  return burst
 end
-function R.CloseAllBags(frame)
-  if frame and frameName(frame) ~= Takeover.opener then return false end
-  Takeover.opener = nil
-  return hideBags()
-end
-function R.ToggleBackpack()
-  if shown() then hideBags() else showBags() end
-end
-function R.OpenBackpack() showBags() end
-function R.CloseBackpack() return hideBags() end
-function R.ToggleBag(id)
-  if API.IsKeyring(id) then
-    if shown() and NB.keyringOpen then
+
+local function resolve(b)
+  local w = NB.window
+  if not w then return end
+  local target
+  if b.keyToggle then
+    -- keyring button: hide the keyring if it's showing, otherwise show it
+    if b.before and b.keyBefore then
       setKeyring(false)
+      target = true
     else
       setKeyring(true)
-      showBags()
+      target = true
     end
-  elseif isPlayerBag(id) then
-    R.ToggleBackpack()
+  elseif b.toggle then
+    target = not b.before
+  elseif b.opened and blizzardOpen() then
+    target = true
+  elseif b.closed and not blizzardOpen() then
+    target = false
   else
-    return Takeover.originals.ToggleBag(id)
+    return
   end
-end
-function R.OpenBag(id, ...)
-  if API.IsKeyring(id) then
-    setKeyring(true)
-    showBags()
-  elseif isPlayerBag(id) then
-    showBags()
-  else
-    return Takeover.originals.OpenBag(id, ...)
+  local blizz = blizzardOpen()
+  if target and not shown() and allowedToOpen() then
+    w.quietSound = blizz -- Blizzard's bag frames played the sound
+    w:Show()
+    w.quietSound = nil
+  elseif not target and shown() then
+    w.quietSound = not blizz
+    w:Hide()
+    w.quietSound = nil
   end
-end
-function R.CloseBag(id)
-  if API.IsKeyring(id) then
-    local was = shown() and NB.keyringOpen
-    setKeyring(false)
-    return was
-  elseif isPlayerBag(id) then
-    return hideBags()
-  end
-  return Takeover.originals.CloseBag(id)
-end
-function R.IsBagOpen(id)
-  if API.IsKeyring(id) then return shown() and NB.keyringOpen end
-  if isPlayerBag(id) then return shown() end
-  return Takeover.originals.IsBagOpen(id)
 end
 
-Takeover.NAMES = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
-  "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "IsBagOpen" }
+-- what each Blizzard function means for the window
+local KINDS = {
+  ToggleAllBags = function(b) b.toggle = true end,
+  ToggleBackpack = function(b) b.toggle = true end,
+  OpenAllBags = function(b) b.opened = true end,
+  OpenBackpack = function(b) b.opened = true end,
+  CloseAllBags = function(b) b.closed = true end,
+  CloseBackpack = function(b) b.closed = true end,
+  ToggleBag = function(b, id)
+    if API.IsKeyring(id) then b.keyToggle = true elseif isPlayerBag(id) then b.toggle = true end
+  end,
+  OpenBag = function(b, id)
+    if API.IsKeyring(id) then
+      setKeyring(true)
+      b.opened = true
+      b.keyOpened = true
+    elseif isPlayerBag(id) then
+      b.opened = true
+    end
+  end,
+  CloseBag = function(b, id)
+    if API.IsKeyring(id) then setKeyring(false) elseif isPlayerBag(id) then b.closed = true end
+  end,
+}
+Mirror.NAMES = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
+  "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag" }
 
-function Takeover.Install()
-  if Takeover.installed then return end
-  for _, name in ipairs(Takeover.NAMES) do
-    local orig = _G[name]
-    if type(orig) == "function" then
-      Takeover.originals[name] = orig
-      local mine = R[name]
-      _G[name] = function(...)
-        logCall(name, (...))
-        return mine(...)
-      end
+local function onCall(name, a1)
+  logCall(name, a1)
+  local b = begin()
+  KINDS[name](b, a1)
+  -- an opened keyring shows the window even when the bags were closed
+  if b.keyOpened and not b.toggle then
+    if not shown() and allowedToOpen() and NB.window then NB.window:Show() end
+    return
+  end
+  resolve(b)
+end
+
+-- Blizzard's bag frames: still opened and closed by Blizzard, never seen.
+function Mirror.HideBlizzardFrames()
+  local hidden = Mirror.hiddenParent
+  if not hidden then
+    hidden = CreateFrame("Frame", nil, UIParent)
+    hidden:Hide()
+    Mirror.hiddenParent = hidden
+  end
+  local list = {}
+  if _G.ContainerFrameCombinedBags then list[#list + 1] = _G.ContainerFrameCombinedBags end
+  local i = 1
+  while _G["ContainerFrame" .. i] do
+    list[#list + 1] = _G["ContainerFrame" .. i]
+    i = i + 1
+  end
+  for _, f in ipairs(list) do
+    if f.SetParent then pcall(f.SetParent, f, hidden) end
+  end
+  Mirror.frames = list
+  return #list
+end
+
+function Mirror.Install()
+  if Mirror.installed then return end
+  Mirror.HideBlizzardFrames()
+  for _, name in ipairs(Mirror.NAMES) do
+    if type(_G[name]) == "function" then
+      hooksecurefunc(name, function(a1) onCall(name, a1) end)
     end
   end
-  Takeover.installed = true
+  Mirror.installed = true
 end
 
 -- First time the window shows: record whether the buttons' bag ID is
@@ -506,7 +545,6 @@ end
 
 -- Window closed (x, Escape, any path): forget who opened it, drop the keyring.
 local function onBagsHidden()
-  Takeover.opener = nil
   if NB.Categories then NB.Categories.HideMenu() end
   if NB.keyringOpen then setKeyring(false) end
 end
@@ -741,7 +779,7 @@ local function start(NC)
       NB.bankWindow:ApplySettings()
     end)
   end
-  Takeover.Install()
+  Mirror.Install()
   NC:AfterCombat(function()
     local ok, err = pcall(function()
       local info = API.Detect()

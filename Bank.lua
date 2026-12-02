@@ -110,7 +110,8 @@ function Bank.Setup(NC)
 end
 
 -- The bank opened: show our window (the bags open through Blizzard's
--- BankFrame OnShow -> OpenAllBags(BankFrame), which is ours).
+-- BankFrame OnShow -> OpenAllBags(BankFrame), Blizzard's own function,
+-- which the Mirror in Core.lua follows).
 function Bank.Opened()
   Bank.HideBlizzard()
   if NB.bankWindow then NB.bankWindow:Show() end

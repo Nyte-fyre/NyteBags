@@ -29,8 +29,15 @@ check(ns.db.profile.columns == 12 and ns.db.profile.itemSize == 37, "default set
 M.blizz = {}
 ToggleAllBags()
 check(w:IsShown(), "B opens the window")
-check(#M.blizz == 0, "Blizzard bag code not called: " .. table.concat(M.blizz, ", "))
-check(M.sounds[#M.sounds] == 862, "open sound")
+check(M.untouched("ToggleAllBags") and IsBagOpen(0) == true, "Blizzard's own (hidden) bags opened, untouched")
+check(M.sounds[#M.sounds] ~= 862, "no second open sound (Blizzard's own bags play theirs)")
+w:Hide()
+check(M.sounds[#M.sounds] == 863, "x plays the close sound (Blizzard's bags didn't close)")
+SlashCmdList.NYTEBAGS("")
+check(w:IsShown() and M.sounds[#M.sounds] == 862, "/nytebags opens with the open sound")
+SlashCmdList.NYTEBAGS("")
+ToggleAllBags()
+check(w:IsShown(), "B after /nytebags closed it opens it with one press")
 local order = ns.bags.order
 check(IB.Count() == #order and #order == 58, "one button per slot (" .. IB.Count() .. ")")
 
@@ -91,26 +98,34 @@ ToggleBackpack()
 check(w:IsShown(), "backpack button opens")
 ToggleBag(2)
 check(not w:IsShown(), "bag bar button closes")
-check(#M.blizz == 0, "still no Blizzard bag code: " .. table.concat(M.blizz, ", "))
+CloseAllBags()
+check(not w:IsShown() and not IsBagOpen(0), "CloseAllBags closes everything")
 
 -- Vendor / bank / mail: OpenAllBags(frame) / CloseAllBags(frame)
 local merchant = CreateFrame("Frame", "MerchantFrame", UIParent)
 local mail = CreateFrame("Frame", "MailFrame", UIParent)
 OpenAllBags(merchant)
-check(w:IsShown() and ns.Takeover.opener == "MerchantFrame", "vendor opens bags")
+check(w:IsShown(), "vendor opens bags")
 check(CloseAllBags(mail) == false and w:IsShown(), "another frame can't close them")
 check(CloseAllBags(merchant) == true and not w:IsShown(), "vendor closing closes them")
 ToggleAllBags()
 OpenAllBags(merchant)
-check(ns.Takeover.opener == nil, "already open: the vendor doesn't own them")
 CloseAllBags(merchant)
-check(w:IsShown(), "so closing the vendor leaves them open")
-w:Hide() -- Escape / x
-check(ns.Takeover.opener == nil, "hiding clears the opener")
-check(IsBagOpen(0) == false, "IsBagOpen follows the window")
+check(w:IsShown(), "already open: closing the vendor leaves them open")
 ToggleAllBags()
-check(IsBagOpen(0) == true and IsBagOpen(5) == true, "IsBagOpen true while shown")
-w:Hide()
+check(not w:IsShown() and IsBagOpen(0) == false, "B closes the window and Blizzard's bags")
+ToggleAllBags()
+check(w:IsShown() and IsBagOpen(0) == true and IsBagOpen(5) == true, "Blizzard's bags open behind the window")
+w:Hide() -- our x: only the window closes
+check(IsBagOpen(0) == true, "x closes only the window (no Blizzard bag code called)")
+ToggleAllBags()
+check(w:IsShown(), "B after x opens the window with one press")
+ToggleAllBags()
+check(not w:IsShown(), "and B closes it again")
+M.allowedToOpen = false
+ToggleAllBags()
+check(not w:IsShown(), "bags not allowed to open: the window stays closed")
+M.allowedToOpen = true
 
 -- Keyring: its button adds the keyring to the window
 ToggleBag(-1)
@@ -120,12 +135,11 @@ ToggleBag(-1)
 check(w:IsShown() and not ns.keyringOpen and not IB.buttons["-1:1"].shown, "second click hides the keyring only")
 w:Hide()
 
--- Bank tabs and other bags still go to Blizzard
-M.blizz = {}
+-- Bank tabs aren't ours
+local was = w:IsShown()
 ToggleBag(6)
 OpenBag(7)
-check(#M.blizz == 2 and M.blizz[1] == "ToggleBag(6)" and M.blizz[2] == "OpenBag(7)", "bank tab calls pass through")
-check(IsBagOpen(6) == false and M.blizz[3] == "IsBagOpen(6)", "IsBagOpen passes bank tabs through")
+check(w:IsShown() == was, "bank tab calls don't move the window")
 
 -- Hidden window: changes wait, then apply on show
 M.setSlot(0, 2, { 2589, 3 })
