@@ -594,6 +594,7 @@ local function onBlocked(event, addon, func)
   for _, name in ipairs(Mirror.NAMES) do globals[name] = secureVar(nil, name) end
   local recent = {}
   for i = math.max(1, #session.hookLog - 11), #session.hookLog do recent[#recent + 1] = session.hookLog[i] end
+  if NB.Bank and NB.Bank.TraceBankType then NB.Bank.TraceBankType("blocked " .. tostring(func)) end
   session.blocked[#session.blocked + 1] = {
     t = math.floor(now() - session.t0), event = event, func = tostring(func), combat = inCombat(),
     atBank = NB.bank.available, merchant = _G.MerchantFrame and _G.MerchantFrame:IsShown() or false,
@@ -603,6 +604,8 @@ local function onBlocked(event, addon, func)
   }
   chat(RED .. "the game blocked " .. tostring(func) .. "|r (saved in the Nyte Bags log; please report it).")
 end
+handlers.MAIL_SHOW = function() if NB.Bank then NB.Bank.TraceBankType("mail opened") end end
+handlers.MAIL_CLOSED = function() if NB.Bank then NB.Bank.TraceBankType("mail closed") end end
 handlers.ADDON_ACTION_BLOCKED = function(addon, func) onBlocked("ADDON_ACTION_BLOCKED", addon, func) end
 handlers.ADDON_ACTION_FORBIDDEN = function(addon, func) onBlocked("ADDON_ACTION_FORBIDDEN", addon, func) end
 handlers.BAG_UPDATE = function(bag) markDirty(bag) end

@@ -98,8 +98,14 @@ function Bank.Setup(NC)
     -- after Blizzard shows or re-anchors it, put it back out of sight
     f:HookScript("OnShow", function()
       Bank.blizzardOnShows = (Bank.blizzardOnShows or 0) + 1
+      Bank.TraceBankType("BankFrame OnShow done")
       Bank.HideBlizzard()
     end)
+    -- Diagnostics: who writes BankPanel.bankType, and was it secure?
+    local panel = f.BankPanel
+    if type(panel) == "table" and type(panel.SetBankType) == "function" then
+      hooksecurefunc(panel, "SetBankType", function() Bank.TraceBankType("SetBankType", true) end)
+    end
     f:HookScript("OnHide", function() Bank.blizzardShown = false end)
     if type(_G.UpdateUIPanelPositions) == "function" then
       hooksecurefunc("UpdateUIPanelPositions", function()
@@ -109,10 +115,30 @@ function Bank.Setup(NC)
   end
 end
 
+-- Session log of whether Blizzard's BankPanel.bankType (read by every
+-- right-click on a bag item) is still secure. Reads only.
+function Bank.TraceBankType(where, withStack)
+  local s = NB.session
+  local f = blizzardBank()
+  local panel = f and f.BankPanel
+  if not (s and type(panel) == "table" and _G.issecurevariable) then return end
+  s.bankTypeTrace = s.bankTypeTrace or {}
+  if #s.bankTypeTrace >= 40 then return end
+  local ok, yes, by = pcall(_G.issecurevariable, panel, "bankType")
+  local state = not ok and "error" or (yes and "secure" or ("tainted by " .. tostring(by)))
+  local entry = string.format("t=%.1f %s: %s", (GetTime and GetTime() or 0) - (s.t0 or 0), where, state)
+  if withStack and _G.debugstack then
+    local okS, st = pcall(_G.debugstack, 3, 8, 0)
+    if okS and type(st) == "string" then entry = entry .. " | " .. (st:gsub("\n", " < ")) end
+  end
+  s.bankTypeTrace[#s.bankTypeTrace + 1] = entry
+end
+
 -- The bank opened: show our window (the bags open through Blizzard's
 -- BankFrame OnShow -> OpenAllBags(BankFrame), Blizzard's own function,
 -- which the Mirror in Core.lua follows).
 function Bank.Opened()
+  Bank.TraceBankType("bank opened (our event)")
   Bank.HideBlizzard()
   if NB.bankWindow then NB.bankWindow:Show() end
   if NB.db and NB.db.profile.autoDepositReagents and C_Timer then
@@ -166,6 +192,7 @@ function Bank.Check()
 end
 
 function Bank.Closed()
+  Bank.TraceBankType("bank closed")
   if NB.bankWindow then NB.bankWindow:Hide() end
   Bank.blizzardShown = false
 end

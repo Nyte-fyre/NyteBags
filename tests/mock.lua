@@ -442,7 +442,13 @@ _G.C_CurrencyInfo = { GetBackpackCurrencyInfo = function(i)
 end }
 M.hooks = {}
 M.hookWrappers = {}
-_G.hooksecurefunc = function(name, fn)
+_G.hooksecurefunc = function(name, fn, hook)
+  if type(name) == "table" then
+    local tbl, key = name, fn
+    local orig = tbl[key]
+    tbl[key] = function(...) local r = { orig(...) } hook(...) return unpack(r) end
+    return
+  end
   local orig = _G[name]
   M.hooks[name] = true
   local wrapper = function(...) local r = { orig(...) } fn(...) return unpack(r) end
@@ -561,6 +567,10 @@ bankFrame.shown = false
 bankFrame.scripts.OnShow = function(self) OpenAllBags(self) end
 bankFrame.scripts.OnHide = function(self) CloseAllBags(self) C_Bank.CloseBankFrame() end
 bankFrame.GetActiveBankType = function() return 0 end
+-- the panel whose bankType item clicks read; OnShow picks the default tab
+rawset(bankFrame, "BankPanel", { SetBankType = function(self, t) self.bankType = t end })
+local bankOnShow = bankFrame.scripts.OnShow
+bankFrame.scripts.OnShow = function(self) bankOnShow(self) self.BankPanel:SetBankType(0) end
 M.bankCloses = 0
 _G.C_Bank = { CloseBankFrame = function() M.bankCloses = M.bankCloses + 1 end }
 M.bankSorted = 0

@@ -179,6 +179,12 @@ byBag[1].scripts.OnClick(byBag[1])
 check(w.filterBag == 1 and #put == 2, "a normal click still filters")
 byBag[1].scripts.OnClick(byBag[1])
 
+-- bankType trace (who wrote BankPanel.bankType, secure or not)
+local tr = ns.session.bankTypeTrace
+local sawWrite = false
+for _, e in ipairs(tr or {}) do if e:find("SetBankType:", 1, true) then sawWrite = true end end
+check(sawWrite, "bank opens log BankPanel.bankType writes: " .. table.concat(tr or {}, " / "))
+
 -- The game blocking an action and blaming Nyte Bags is logged
 M.fire("ADDON_ACTION_BLOCKED", "SomeOtherAddon", "CastSpell()")
 check(ns.session.blocked == nil, "other addons' blocks ignored")
