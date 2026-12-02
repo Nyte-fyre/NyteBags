@@ -499,7 +499,11 @@ local function playerOpen()
   return false
 end
 -- a query: no new frame, not logged
-_G.IsBagOpen = function(id) local f = M.bagFrames[id] return f ~= nil and f:IsShown() end
+-- Blizzard's internal check; the global counts calls (NyteBags must never
+-- call it: in game it lazily builds a Blizzard list that then stays tainted)
+local function isOpen(id) local f = M.bagFrames[id] return f ~= nil and f:IsShown() end
+M.isBagOpenCalls = 0
+_G.IsBagOpen = function(id) M.isBagOpenCalls = M.isBagOpenCalls + 1 return isOpen(id) end
 blizzard("OpenBag", function(id)
   if not M.allowedToOpen then return end
   local f = M.bagFrames[id]
@@ -544,10 +548,10 @@ end)
 blizzard("ToggleAllBags", function()
   if not M.allowedToOpen then return end
   local any = false
-  if IsBagOpen(0) then any = true CloseBackpack() end
-  if IsBagOpen(-1) then any = true CloseBag(-1) end
+  if isOpen(0) then any = true CloseBackpack() end
+  if isOpen(-1) then any = true CloseBag(-1) end
   for id = 1, 5 do
-    if IsBagOpen(id) then any = true CloseBag(id) end
+    if isOpen(id) then any = true CloseBag(id) end
   end
   if not any then
     OpenBackpack()

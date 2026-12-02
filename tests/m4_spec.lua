@@ -24,7 +24,9 @@ for _, n in ipairs(UISpecialFrames) do special[n] = true end
 check(special.NyteBagsBankFrame, "Escape closes the bank window")
 
 -- Open the bank
+M.isBagOpenCalls = 0
 M.openBank()
+check(M.isBagOpenCalls == 0, "NyteBags never calls Blizzard's IsBagOpen (taints its bag-frame list)")
 check(bw:IsShown(), "bank window opens with the bank")
 check(w:IsShown() and IsBagOpen(0), "bags open too (Blizzard's OpenAllBags(BankFrame))")
 check(BankFrame:IsShown(), "Blizzard's bank stays open behind the scenes")

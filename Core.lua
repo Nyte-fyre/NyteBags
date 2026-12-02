@@ -395,13 +395,21 @@ local function setKeyring(on)
 end
 NB.SetKeyring = setKeyring
 
--- Are Blizzard's (hidden) bag frames open? Reads only.
+-- Are Blizzard's (hidden) bag frames open? Widget calls only: Blizzard's
+-- IsBagOpen must NOT be called from here. It lazily builds a list of the
+-- bag frames (an upvalue in ContainerFrame.lua) the first time it's needed
+-- after the list was reset; built from our code, that list is tainted, and
+-- every later secure bag open reads it -> BankFrame:OnShow writes
+-- BankPanel.bankType tainted -> food, water and recipes are blocked after
+-- a bank or mailbox visit (seen in game, 1.0.0 test).
 local function blizzardOpen()
-  local isOpen = _G.IsBagOpen
-  if type(isOpen) ~= "function" then return false end
-  for _, bag in ipairs(API.PlayerBags()) do
-    local ok, v = pcall(isOpen, bag)
-    if ok and v then return true end
+  local combined = _G.ContainerFrameCombinedBags
+  if combined and combined:IsShown() then return true end
+  for _, f in ipairs(Mirror.frames) do
+    if f ~= combined and f:IsShown() then
+      local id = f:GetID()
+      if id ~= API.KEYRING and isPlayerBag(id) then return true end
+    end
   end
   return false
 end

@@ -27,8 +27,10 @@ check(ns.db.profile.columns == 12 and ns.db.profile.itemSize == 37, "default set
 
 -- B opens it; Blizzard's own functions are never reached for our bags
 M.blizz = {}
+M.isBagOpenCalls = 0
 ToggleAllBags()
 check(w:IsShown(), "B opens the window")
+check(M.isBagOpenCalls == 0, "B: Blizzard's IsBagOpen never called by NyteBags")
 check(M.untouched("ToggleAllBags") and IsBagOpen(0) == true, "Blizzard's own (hidden) bags opened, untouched")
 check(M.sounds[#M.sounds] ~= 862, "no second open sound (Blizzard's own bags play theirs)")
 w:Hide()

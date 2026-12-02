@@ -2,7 +2,7 @@
 
 ## 1.0.0 (2026-12-01)
 First release on CurseForge. Everything from 0.1 to 0.8.2 below, tested in game on WoW: Forever.
-- Fixed: using an item at the bank (a recipe taken out of the bank and right-clicked) could be blocked with "NyteBags has been blocked from an action only available to the Blizzard UI". Nyte Bags no longer replaces Blizzard's bag functions: Blizzard opens and closes its own bag frames out of sight, and the Nyte window follows them, so the bank's state stays Blizzard's own.
+- Fixed: using an item at the bank (a recipe taken out of the bank and right-clicked) could be blocked with "NyteBags has been blocked from an action only available to the Blizzard UI". Nyte Bags no longer replaces Blizzard's bag functions: Blizzard opens and closes its own bag frames out of sight, and the Nyte window follows them, so the bank's state stays Blizzard's own. Nyte Bags also never calls Blizzard's bag code to ask whether bags are open (that call could build one of Blizzard's internal bag lists from addon code, which then blocked food, water and recipes after any bank or mailbox visit until a reload).
 - Packaged with NyteCore v0.8.0 embedded (windows are saved by their top-left corner). If another Nyte addon ships a newer NyteCore, the newest copy is used.
 
 ## 0.8.2 (2026-12-01)
