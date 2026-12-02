@@ -479,6 +479,10 @@ Mirror.NAMES = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack
 
 local function onCall(name, a1)
   logCall(name, a1)
+  -- diagnostics: bag opens while Blizzard's bank is showing (inside its OnShow)
+  if (name == "OpenAllBags" or name == "OpenBackpack") and NB.Bank and _G.BankFrame and _G.BankFrame:IsShown() then
+    NB.Bank.TraceBankType("after " .. name)
+  end
   local b = begin()
   KINDS[name](b, a1)
   -- an opened keyring shows the window even when the bags were closed

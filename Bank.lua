@@ -124,9 +124,20 @@ function Bank.TraceBankType(where, withStack)
   if not (s and type(panel) == "table" and _G.issecurevariable) then return end
   s.bankTypeTrace = s.bankTypeTrace or {}
   if #s.bankTypeTrace >= 40 then return end
-  local ok, yes, by = pcall(_G.issecurevariable, panel, "bankType")
-  local state = not ok and "error" or (yes and "secure" or ("tainted by " .. tostring(by)))
-  local entry = string.format("t=%.1f %s: %s", (GetTime and GetTime() or 0) - (s.t0 or 0), where, state)
+  local function sec(tbl, key)
+    if type(tbl) ~= "table" then return "-" end
+    local ok, yes, by = pcall(_G.issecurevariable, tbl, key)
+    return not ok and "error" or (yes and "ok" or ("TAINT:" .. tostring(by)))
+  end
+  local state = sec(panel, "bankType")
+  -- checkpoints inside BankFrame:OnShow, in order: CallbackRegistrant
+  -- (line 98) writes handlers[1].registered, OpenAllBags (99) writes the
+  -- bag frames' size, SelectDefaultTab (101) writes bankType
+  local handlers = rawget(f, "callbackRegistrantHandlers")
+  local extra = string.format(" [registered %s, CF1.size %s, combined.size %s]",
+    sec(type(handlers) == "table" and handlers[1] or nil, "registered"),
+    sec(_G.ContainerFrame1, "size"), sec(_G.ContainerFrameCombinedBags, "size"))
+  local entry = string.format("t=%.1f %s: %s%s", (GetTime and GetTime() or 0) - (s.t0 or 0), where, state, extra)
   if withStack and _G.debugstack then
     local okS, st = pcall(_G.debugstack, 3, 8, 0)
     if okS and type(st) == "string" then entry = entry .. " | " .. (st:gsub("\n", " < ")) end
