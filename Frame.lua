@@ -329,12 +329,28 @@ local function splitKey(key)
   return tonumber(bag), tonumber(slot)
 end
 
+-- Where a window's size settings live: the profile for the bags, and
+-- profile.bankLayout for the bank. A bank value that isn't there yet starts
+-- as a copy of the bags' value, then the two are independent.
+local LAYOUT_DEFAULTS = { columns = 12, itemSize = 37, spacing = 4, scale = 1, alpha = 1 }
+function NB.LayoutOf(kind)
+  local p = profile()
+  if kind ~= "bank" then return p end
+  if type(p.bankLayout) ~= "table" then p.bankLayout = {} end
+  local b = p.bankLayout
+  for key, default in pairs(LAYOUT_DEFAULTS) do
+    if type(b[key]) ~= "number" then b[key] = p[key] or default end
+  end
+  return b
+end
+
 function Window:Settings()
   local p = profile()
+  local l = NB.LayoutOf(self.kind)
   return {
-    columns = p.columns or 12,
-    size = p.itemSize or 37,
-    spacing = p.spacing or 4,
+    columns = l.columns or 12,
+    size = l.itemSize or 37,
+    spacing = l.spacing or 4,
     qualityBorders = p.qualityBorders ~= false,
     showBagStrip = p.showBagStrip ~= false,
     categoryMode = p.categoryMode == true,
@@ -347,9 +363,9 @@ function Window:Settings()
 end
 
 function Window:ApplySettings()
-  local p = profile()
-  self.frame:SetScale(p.scale or 1)
-  self.frame:SetAlpha(p.alpha or 1)
+  local l = NB.LayoutOf(self.kind)
+  self.frame:SetScale(l.scale or 1)
+  self.frame:SetAlpha(l.alpha or 1)
   self.dirty = true
   if self.frame:IsShown() then self:Refresh() end
 end

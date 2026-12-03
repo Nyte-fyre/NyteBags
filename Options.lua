@@ -19,8 +19,11 @@ local function apply()
 end
 Options.Apply = apply
 
-local function get(key) return function() return profile()[key] end end
 local function set(key) return function(v) profile()[key] = v apply() end end
+-- The Layout sliders edit one window at a time ("bags" or "bank").
+local layoutKind = "bags"
+local function getLayout(key) return function() return NB.LayoutOf(layoutKind)[key] end end
+local function setLayout(key) return function(v) NB.LayoutOf(layoutKind)[key] = v apply() end end
 -- Checkboxes for settings that default to on store true/false.
 local function getOn(key) return function() return profile()[key] ~= false end end
 
@@ -86,13 +89,20 @@ end
 
 function Options.Build(parent)
   local NC = NB.NC
+  local sliders
   local left = {
     NC:CreateHeader(parent, "Layout", LEFT_W),
-    NC:CreateSlider(parent, "Columns", 4, 24, 1, get("columns"), set("columns"), LEFT_W - 10),
-    NC:CreateSlider(parent, "Item size", 24, 48, 1, get("itemSize"), set("itemSize"), LEFT_W - 10),
-    NC:CreateSlider(parent, "Spacing", 0, 10, 1, get("spacing"), set("spacing"), LEFT_W - 10),
-    NC:CreateSlider(parent, "Scale", 0.5, 2, 0.05, get("scale"), set("scale"), LEFT_W - 10),
-    NC:CreateSlider(parent, "Opacity", 0.3, 1, 0.05, get("alpha"), set("alpha"), LEFT_W - 10),
+    NC:CreateDropdown(parent, "Window", function()
+      return { { "bags", "Bags" }, { "bank", "Bank" } }
+    end, function() return layoutKind end, function(v)
+      layoutKind = v
+      for _, s in ipairs(sliders) do s:Refresh() end
+    end, LEFT_W),
+    NC:CreateSlider(parent, "Columns", 4, 24, 1, getLayout("columns"), setLayout("columns"), LEFT_W - 10),
+    NC:CreateSlider(parent, "Item size", 24, 48, 1, getLayout("itemSize"), setLayout("itemSize"), LEFT_W - 10),
+    NC:CreateSlider(parent, "Spacing", 0, 10, 1, getLayout("spacing"), setLayout("spacing"), LEFT_W - 10),
+    NC:CreateSlider(parent, "Scale", 0.5, 2, 0.05, getLayout("scale"), setLayout("scale"), LEFT_W - 10),
+    NC:CreateSlider(parent, "Opacity", 0.3, 1, 0.05, getLayout("alpha"), setLayout("alpha"), LEFT_W - 10),
     NC:CreateHeader(parent, "View", LEFT_W),
     NC:CreateDropdown(parent, "Show items", function()
       return { { false, "One grid" }, { true, "Categories" } }
@@ -101,6 +111,7 @@ function Options.Build(parent)
     NC:CreateCheck(parent, "Bag buttons under the title", getOn("showBagStrip"), set("showBagStrip"), LEFT_W),
     NC:CreateCheck(parent, "Quality-colored borders", getOn("qualityBorders"), set("qualityBorders"), LEFT_W),
   }
+  sliders = { left[3], left[4], left[5], left[6], left[7] }
   local y = NC:StackWidgets(parent, left, 0, 0)
 
   -- windows: movers (bottom of the left column)

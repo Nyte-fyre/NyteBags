@@ -68,6 +68,21 @@ strip.scripts.OnClick(strip)
 check(p().showBagStrip == false and not w.strip.shown, "bag strip off")
 strip.scripts.OnClick(strip)
 
+-- Bank layout: its own values, starting as a copy of the bags'
+local bankL = function() return ns.LayoutOf("bank") end
+check(bankL().columns == 12, "bank kept its own columns when the bags changed to 8")
+local pick, size = find("Window"), find("Item size")
+check(pick and pick.setFn, "Bags / Bank picker")
+pick.setFn("bank")
+check(columns.slider.value == 12, "sliders show the bank's values")
+columns.slider.scripts.OnValueChanged(columns.slider, 16)
+size.slider.scripts.OnValueChanged(size.slider, 30)
+check(bankL().columns == 16 and bankL().itemSize == 30, "bank values saved")
+check(p().columns == 8 and p().itemSize == 37, "bags unchanged")
+check(ns.bankWindow:Settings().columns == 16 and w:Settings().columns == 8, "each window uses its own")
+pick.setFn("bags")
+check(columns.slider.value == 8, "back to the bags' values")
+
 -- Your categories
 ns.Categories.AddCustom("Herbs")
 ns.Categories.SetOverride(2318, "Herbs")
@@ -105,6 +120,7 @@ check(IB.buttons["0:13"].points[1][5] == -41, "window back to 12 columns")
 ns.db.profile.columns = 10
 check(ns.db:SetProfile("Default"), "switch back")
 check(ns.db.profile.columns == 8 and ns.db.profile.autoSellJunk == true, "Default profile kept its values")
+check(bankL().columns == 16, "and the bank's")
 check(IB.buttons["0:9"].points[1][5] == -41, "window follows: 8 columns again")
 -- the page re-reads the profile when shown
 ns.Options.Refresh()

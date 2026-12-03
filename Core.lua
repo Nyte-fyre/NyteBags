@@ -30,6 +30,7 @@ local DEFAULTS = {
   spacing = 4,
   scale = 1,
   alpha = 1,
+  bankLayout = {},          -- the bank's own columns, itemSize, spacing, scale, alpha
   qualityBorders = true,
   showBagStrip = true,
   categoryMode = false,     -- false: one grid; true: category sections

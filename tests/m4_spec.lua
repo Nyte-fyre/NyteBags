@@ -144,10 +144,10 @@ check(not bw:IsShown(), "a merchant doesn't open the bank")
 w:Hide()
 
 -- Bank window settings follow the profile
-ns.db.profile.columns = 10
+ns.db.profile.bankLayout.columns = 10
 ns.bankWindow:ApplySettings()
 M.openBank()
-check(IB.buttons["6:11"].points[1][5] == -41, "bank uses the column setting")
+check(IB.buttons["6:11"].points[1][5] == -41, "bank uses its own column setting")
 M.closeBank()
 
 M.fire("PLAYER_LOGOUT")

@@ -2,7 +2,7 @@
 ## Title: Nyte Bags
 ## Notes: One combined bag and bank window in the Nyte look.
 ## Author: Nyte
-## Version: 1.0.0
+## Version: 1.1.0
 ## X-License: MIT
 ## X-Curse-Project-ID: 1845828
 ## SavedVariables: NyteBagsDB, NyteBagsProbeDB
