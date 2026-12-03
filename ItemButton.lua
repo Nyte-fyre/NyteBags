@@ -101,6 +101,9 @@ local function styleButton(b)
   local a = s.colors.accent
   o.new:SetVertexColor(a[1], a[2], a[3], 0.28)
   if o.new.SetBlendMode then o.new:SetBlendMode("ADD") end
+  -- gear this character can't wear: a 2 px outline inside the quality border
+  o.wear = nc:AddBorder(o, "danger", { size = 2, offset = -1, key = "wear" })
+  o.wear:Hide()
   o.ilvl:Hide()
   o.quest:Hide()
   o.junk:Hide()
@@ -110,6 +113,7 @@ end
 IB.COIN_ICON = "Interface\\MoneyFrame\\UI-GoldIcon"
 IB.JUNK_ALPHA = 0.55
 local GEAR = { [2] = true, [4] = true }
+IB.WEAR_COLORS = { no = { 1, 0.15, 0.15 }, level = { 1, 0.85, 0.1 } }
 
 -- Item level, quest, junk and new-item overlays for one slot.
 function IB.UpdateOverlays(b, rec, opts)
@@ -120,15 +124,22 @@ function IB.UpdateOverlays(b, rec, opts)
     o.quest:Hide()
     o.junk:Hide()
     o.new:Hide()
-    b.nyteQuest, b.nyteJunk, b.nyteNew = nil, nil, nil
+    o.wear:Hide()
+    b.nyteQuest, b.nyteJunk, b.nyteNew, b.nyteWear = nil, nil, nil, nil
     return
   end
   local nc = NC()
+  local gear = GEAR[API.ItemClass(rec.link or rec.itemID)]
+  -- red: can't be worn; yellow: not at this level. (Details also asks the
+  -- client for an item it hasn't loaded; the slot is redrawn when it has.)
+  b.nyteWear = gear and opts.showUnusable ~= false and NB.Inventory.Details(rec) and API.WearState(rec.link) or nil
+  local wc = b.nyteWear and IB.WEAR_COLORS[b.nyteWear]
+  if wc then nc:SetBorderColor(o.wear, wc[1], wc[2], wc[3], 1) end
+  o.wear:SetShown(wc ~= nil)
   -- item level: weapons and armor above level 1 (shirts and tabards are 1)
   local shown = false
   if opts.showItemLevel ~= false then
-    local classID = API.ItemClass(rec.link or rec.itemID)
-    if GEAR[classID] then
+    if gear then
       local lvl = API.ItemLevel(rec.bag, rec.slot, rec.link)
       if lvl and lvl > 1 then
         o.ilvl:SetText(lvl)

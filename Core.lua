@@ -41,6 +41,8 @@ local DEFAULTS = {
   showQuest = true,         -- quest items: gold border, "!" if it starts a quest
   markJunk = true,          -- grey items: coin icon, dimmer
   showNew = true,           -- newly looted items tinted until hovered
+  showUnusable = true,      -- gear outline: red = can't wear, yellow = level too low
+  showCounts = true,        -- item tooltips: how many each character has
   autoSellJunk = false,     -- sell grey items when a vendor opens
   autoDepositReagents = false, -- deposit reagents when the bank opens
   lockWindows = false,      -- true: windows can't be dragged (the Move windows mode still works)
@@ -692,6 +694,26 @@ end
 handlers.PLAYER_INTERACTION_MANAGER_FRAME_HIDE = function(kindId)
   if isBanker(kindId) then bankClosed() end
 end
+-- Leveling up or learning a skill changes what can be worn. A moment later
+-- (skill-ups come in bursts), and only drawn when a window is open.
+local wearQueued = false
+handlers.PLAYER_LEVEL_UP = function()
+  if wearQueued then return end
+  wearQueued = true
+  C_Timer.After(0.5, function()
+    wearQueued = false
+    API.ClearWearCache()
+    for _, w in ipairs({ NB.window, NB.bankWindow }) do
+      if w:IsShown() then w:UpdateOverlays() else w.dirty = true end
+    end
+  end)
+end
+handlers.SKILL_LINES_CHANGED = handlers.PLAYER_LEVEL_UP
+handlers.PLAYER_EQUIPMENT_CHANGED = function() NB.Counts.WornChanged() end
+handlers.PLAYER_LOGOUT = function()
+  NB.Counts.Update()
+  session.wear = API.WearReport()
+end
 handlers.GET_ITEM_INFO_RECEIVED = function(itemID, ok)
   if ok ~= false and type(itemID) == "number" then Inv.ItemLoaded(itemID) end
 end
@@ -727,6 +749,7 @@ local COMMANDS = {
   { "config", "open the Bags settings (also in /nyte)" },
   { "categories", "list your own categories" },
   { "removecategory Name", "delete one of your categories (its items go back to automatic)" },
+  { "forget Name", "stop counting a deleted or renamed character's items in tooltips" },
   { "api", "what this client's bag API supports" },
   { "log", "what this session has recorded so far" },
   { "errors", "list errors caught this session" },
@@ -787,6 +810,9 @@ local function onSlash(msg)
     else
       chat("no category of yours called \"" .. name .. "\". /nytebags categories lists them.")
     end
+  elseif cmd == "forget" then
+    local name = NB.Counts.Forget(rest)
+    chat(name and ("forgot " .. name .. "'s items.") or ("no other character called \"" .. rest .. "\" is saved."))
   elseif cmd == "api" then
     NB.PrintApi()
   elseif cmd == "log" then
@@ -819,6 +845,7 @@ local function start(NC)
   -- the bank's contents, remembered per character
   if type(NB.db.char.bank) ~= "table" then NB.db.char.bank = {} end
   NB.bank:Persist(NB.db.char.bank)
+  NB.Counts.Setup()
   startSession()
   SLASH_NYTEBAGS1 = "/nytebags"
   SlashCmdList.NYTEBAGS = onSlash

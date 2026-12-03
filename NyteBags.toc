@@ -21,6 +21,7 @@ Categories.lua
 ItemButton.lua
 Sort.lua
 Junk.lua
+Counts.lua
 Frame.lua
 Bank.lua
 Options.lua

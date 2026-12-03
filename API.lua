@@ -286,6 +286,111 @@ function API.ItemLevel(bag, slot, link)
   return nil
 end
 
+-- Can this character wear the item (a weapon or armor link)?
+--   nil      yes, or not known yet
+--   "level"  not yet: the level is too low (or the armor type is learned later)
+--   "no"     wrong armor or weapon type, class, skill...
+-- Read from the game's own tooltip data, so it follows the client's rules.
+local LATER = { WARRIOR = 4, PALADIN = 4, HUNTER = 3, SHAMAN = 3 } -- plate / mail from level 40
+local LATER_LEVEL = 40
+local wearCache = {}
+
+function API.ClearWearCache() wearCache = {} end
+
+-- field: the line's own true/false; without one, red text means not met.
+local function unmet(field, color)
+  field = API.Plain(field)
+  if field ~= nil then return field == false end
+  if type(color) ~= "table" then return false end
+  local r, g = API.Plain(color.r), API.Plain(color.g)
+  return type(r) == "number" and type(g) == "number" and r > 0.9 and g < 0.2
+end
+
+local function readWear(link)
+  local get, types = fn("C_TooltipInfo.GetHyperlink"), Enum and Enum.TooltipDataLineType
+  local req = Enum and Enum.TooltipDataUsageRequirementType
+  if not (get and types and types.EquipSlot) then return nil, false end
+  local data = get(link)
+  if type(data) ~= "table" or type(data.lines) ~= "table" then return nil, false end
+  local state, seen
+  for _, line in ipairs(data.lines) do
+    local t = API.Plain(line.type)
+    if t == types.EquipSlot then
+      seen = true
+      if unmet(line.isValidInvSlot, line.leftColor) then return "no", true end
+      if unmet(line.isValidItemType, line.rightColor) then
+        local classID, subclassID = API.ItemClass(link)
+        local level = API.PlayerLevel()
+        if classID == 4 and level and level < LATER_LEVEL and LATER[API.PlayerClass() or ""] == subclassID then
+          state = "level"
+        else
+          return "no", true
+        end
+      end
+    elseif t ~= nil and t == types.UsageRequirement and req and unmet(line.usable, line.leftColor) then
+      local r = API.Plain(line.requirementType)
+      if r == req.Level then
+        state = "level"
+      elseif r ~= nil and (r == req.RaceClass or r == req.Faction or r == req.Skill or r == req.Reputation
+        or r == req.PvPRank or r == req.Specialization) then
+        return "no", true
+      end
+    end
+  end
+  return state, seen == true
+end
+
+function API.WearState(link)
+  if type(link) ~= "string" then return nil end
+  local c = wearCache[link]
+  if c ~= nil then return c or nil end
+  local ok, state, complete = pcall(readWear, link)
+  if not ok then return nil end
+  -- an item the client hasn't loaded yet has no slot line: ask again later
+  if complete then wearCache[link] = state or false end
+  return state
+end
+
+-- For the session log: "[Item name] no / level / ok" for gear seen so far.
+function API.WearReport()
+  local t = {}
+  for link, state in pairs(wearCache) do t[#t + 1] = (link:match("%[.-%]") or "?") .. " " .. (state or "ok") end
+  table.sort(t)
+  return t
+end
+
+function API.PlayerLevel() return API.Plain(try(fn("UnitLevel"), "player")) end
+
+-- "PALADIN"
+function API.PlayerClass()
+  local f = fn("UnitClass")
+  if not f then return nil end
+  local ok, _, class = pcall(f, "player")
+  return ok and API.Plain(class) or nil
+end
+
+-- { [itemID] = count } of the gear being worn.
+function API.WornItems()
+  local get, t = fn("GetInventoryItemID"), {}
+  for slot = 1, 19 do
+    local id = API.Plain(try(get, "player", slot))
+    if type(id) == "number" then t[id] = (t[id] or 0) + 1 end
+  end
+  return t
+end
+
+-- Calls f(tooltip, itemID) whenever the main or a chat-link tooltip shows an item.
+function API.OnItemTooltip(f)
+  local add, types = fn("TooltipDataProcessor.AddTooltipPostCall"), Enum and Enum.TooltipDataType
+  if not (add and types and types.Item) then return false end
+  add(types.Item, function(tooltip, data)
+    if tooltip ~= _G.GameTooltip and tooltip ~= _G.ItemRefTooltip then return end
+    local id = type(data) == "table" and API.Plain(data.id) or nil
+    if type(id) == "number" then f(tooltip, id) end
+  end)
+  return true
+end
+
 function API.RequestItem(itemID)
   if RequestItemFn and type(itemID) == "number" then pcall(RequestItemFn, itemID) end
 end
@@ -464,7 +569,8 @@ API.FUNCTIONS = {
   -- misc
   "C_EventUtils.IsEventValid", "C_XMLUtil.GetTemplateInfo", "SetItemButtonTexture", "SetItemButtonCount",
   "SetItemButtonQuality", "SetItemButtonDesaturated", "SetItemButtonTextureVertexColor", "IsShiftKeyDown",
-  "C_TooltipInfo.GetBagItem", "CursorHasItem", "ClearCursor", "PickupBagFromSlot", "PutItemInBag",
+  "C_TooltipInfo.GetBagItem", "C_TooltipInfo.GetHyperlink", "TooltipDataProcessor.AddTooltipPostCall",
+  "GetInventoryItemID", "CursorHasItem", "ClearCursor", "PickupBagFromSlot", "PutItemInBag",
   "C_Container.PickupBagFromSlot", "C_Container.PutItemInBag",
 }
 
@@ -498,6 +604,7 @@ API.EVENTS = {
   "PLAYER_MONEY", "CURRENCY_DISPLAY_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE",
   "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
   "AUCTION_HOUSE_SHOW", "TRADE_SHOW", "TRADE_CLOSED", "USE_COMBINED_BAGS_CHANGED",
+  "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "PLAYER_LOGOUT",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN",
 }
 

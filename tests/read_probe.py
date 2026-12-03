@@ -75,6 +75,8 @@ def main():
         if s.get("merchantTrace"):
             lines.append("merchant trace:")
             lines += [f"  - {t}" for t in s.get("merchantTrace")]
+        if s.get("wear"):
+            lines.append("gear wearable: " + "; ".join(s.get("wear")))
         if s.get("junkSales"):
             lines.append(f"junk sales: {s.get('junkSales')}")
         if s.get("bankTypeTrace"):

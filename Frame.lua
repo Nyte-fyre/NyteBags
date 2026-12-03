@@ -359,6 +359,7 @@ function Window:Settings()
     showQuest = p.showQuest ~= false,
     markJunk = p.markJunk ~= false,
     showNew = p.showNew ~= false,
+    showUnusable = p.showUnusable ~= false,
   }
 end
 
