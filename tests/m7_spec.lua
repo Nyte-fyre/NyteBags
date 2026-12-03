@@ -188,7 +188,8 @@ local function anchoredTo(frame, target)
   for _, pt in ipairs(frame.points or {}) do if pt[2] == target then return pt end end
 end
 check(anchoredTo(w.viewButton, w.title) and anchoredTo(w.sortButton, w.viewButton), "View after the title, Sort after View")
-check(anchoredTo(w.searchHolder, w.sortButton) and anchoredTo(w.searchHolder, w.closeButton), "search between Sort and X")
+check(anchoredTo(w.bankButton, w.sortButton) and anchoredTo(w.searchHolder, w.bankButton)
+  and anchoredTo(w.searchHolder, w.closeButton), "Sort, Bank, search, X")
 local bw = ns.bankWindow
 check(anchoredTo(bw.defaultButton, bw.sortButton) and anchoredTo(bw.searchHolder, bw.defaultButton)
   and anchoredTo(bw.searchHolder, bw.closeButton), "bank: Sort, Default, search, X")

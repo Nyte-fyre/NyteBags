@@ -188,6 +188,43 @@ function IB.Get(bag, slot, holder)
   return b
 end
 
+-- View only (the remembered bank, away from a banker): a cover over the
+-- button takes the mouse, so no click reaches the real slot. It shows the
+-- saved item's tooltip and lets Shift-click link it in chat.
+function IB.SetViewOnly(b, on, model)
+  local c = b.nyteCover
+  if not on then
+    if c then c:Hide() end
+    return
+  end
+  if not c then
+    c = CreateFrame("Button", nil, b)
+    c:SetAllPoints(b)
+    c:SetFrameLevel((b:GetFrameLevel() or 1) + 10)
+    c:RegisterForClicks("LeftButtonUp")
+    local function link()
+      local rec = model.slots[b.nyteKey]
+      return rec and rec.link
+    end
+    c:SetScript("OnEnter", function(self)
+      local l = link()
+      if not (l and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      pcall(GameTooltip.SetHyperlink, GameTooltip, l)
+      GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    c:SetScript("OnClick", function()
+      local l = link()
+      if l and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+        pcall(ChatEdit_InsertLink, l)
+      end
+    end)
+    b.nyteCover = c
+  end
+  c:Show()
+end
+
 function IB.Count() return count end
 
 local function setBorder(b, r, g, bl)

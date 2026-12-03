@@ -8,6 +8,7 @@ One combined bag and bank window in the Nyte look, for WoW: Forever. Part of the
 - Search by name, type, slot or item level (`ilvl>50`), the game's own sort, a bag strip to show one bag at a time, the keyring, free slots, currencies and gold.
 - One grid or category sections (Equipment, Consumables, Trade Goods, Quest, your own, Misc, Keys, Junk), with Alt + right-click to choose an item's category.
 - Item level, quest, junk and new-item markers, and Sell junk at vendors (optionally automatic).
+- Look through your bank from anywhere with the Bank button (as it was on your last visit).
 - Deposit all reagents into the bank with one click, or every time the bank opens.
 - Drag either window anywhere (or lock them); positions are saved per profile.
 - Settings in the shared Nyte window; profiles, import and export through NyteCore.

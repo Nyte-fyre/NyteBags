@@ -163,13 +163,20 @@ local function scanBags()
   return timed("bags:full", function() return (NB.bags:ScanAll()) end)
 end
 
+-- The main bank tab has slots only while the bank can be read. Without this
+-- check a late update after it closes would wipe the remembered contents.
+local function bankReadable()
+  return API.BANK_MAIN == nil or API.NumSlots(API.BANK_MAIN) > 0
+end
+
 local function scanBank()
+  if not bankReadable() then return {} end
   return timed("bank:full", function() return (NB.bank:ScanAll()) end)
 end
 
 local function flushAll()
   if NB.bags:HasDirty() then timed("bags:diff", function() return (NB.bags:Flush()) end) end
-  if NB.bank.available and NB.bank:HasDirty() then timed("bank:diff", function() return (NB.bank:Flush()) end) end
+  if NB.bank.available and NB.bank:HasDirty() and bankReadable() then timed("bank:diff", function() return (NB.bank:Flush()) end) end
 end
 
 -- ITEM_LOCK_CHANGED and a few others arrive without BAG_UPDATE_DELAYED, so
@@ -809,6 +816,9 @@ local function start(NC)
   end
   NB.NC = NC
   NB.db = NC:NewDB(addonName, DEFAULTS, { schema = 1 })
+  -- the bank's contents, remembered per character
+  if type(NB.db.char.bank) ~= "table" then NB.db.char.bank = {} end
+  NB.bank:Persist(NB.db.char.bank)
   startSession()
   SLASH_NYTEBAGS1 = "/nytebags"
   SlashCmdList.NYTEBAGS = onSlash

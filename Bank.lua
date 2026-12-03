@@ -91,6 +91,25 @@ function Bank.Setup(NC)
   table.insert(w.titleButtons, deposit)
   w:LayoutTitleBar()
 
+  w.onShow = Bank.UpdateMode
+
+  -- Bank button on the bags: the bank from anywhere
+  local bags = NB.window
+  local open = NC:CreateButton(bags.frame, "Bank", function() Bank.Toggle() end, 40)
+  open:SetHeight(18)
+  open:HookScript("OnEnter", function(btn)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+    GameTooltip:SetText("Bank")
+    GameTooltip:AddLine("Shows your bank from anywhere, as it was on your last visit. Moving items needs a banker.",
+      0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  open:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  bags.bankButton = open
+  table.insert(bags.titleButtons, open)
+  bags:LayoutTitleBar()
+
   w:RegisterMover("bags:bank", { "TOPLEFT", 20, -120 }, "Bank")
 
   local f = blizzardBank()
@@ -113,6 +132,26 @@ function Bank.Setup(NC)
       end)
     end
   end
+end
+
+-- At a banker: the full window. Anywhere else: view only, without the
+-- buttons that need a banker.
+function Bank.UpdateMode()
+  local w, live = NB.bankWindow, NB.bank.available
+  w.title:SetText(live and "Bank" or "Bank (last visit)")
+  w.sortButton:SetShown(live and NB.Sort.Available("bank"))
+  w.defaultButton:SetShown(live)
+  w.depositButton:SetShown(live and API.CanDepositReagents())
+  w:LayoutTitleBar()
+end
+
+function Bank.Toggle()
+  local w = NB.bankWindow
+  if not w:IsShown() and #NB.bank.order == 0 then
+    NB.Print("visit a banker once, and your bank can be viewed from anywhere after that.")
+    return
+  end
+  w:Toggle()
 end
 
 -- Session log of whether Blizzard's BankPanel.bankType (read by every
@@ -151,7 +190,16 @@ end
 function Bank.Opened()
   Bank.TraceBankType("bank opened (our event)")
   Bank.HideBlizzard()
-  if NB.bankWindow then NB.bankWindow:Show() end
+  local w = NB.bankWindow
+  if w then
+    w.dirty = true -- redraw without the view-only covers
+    if w:IsShown() then
+      w:Refresh()
+      Bank.UpdateMode()
+    else
+      w:Show()
+    end
+  end
   if NB.db and NB.db.profile.autoDepositReagents and C_Timer then
     -- a moment later, once the bank's contents have arrived
     C_Timer.After(0.3, function()
@@ -204,6 +252,9 @@ end
 
 function Bank.Closed()
   Bank.TraceBankType("bank closed")
-  if NB.bankWindow then NB.bankWindow:Hide() end
+  if NB.bankWindow then
+    NB.bankWindow:Hide()
+    NB.bankWindow.dirty = true -- view only next time
+  end
   Bank.blizzardShown = false
 end

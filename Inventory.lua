@@ -86,6 +86,17 @@ function Inv.New(kind, bagsFn)
   return m
 end
 
+-- Remembers this model in `store` (a SavedVariables table): what was saved
+-- last time is loaded, and from then on the saved tables ARE the model's, so
+-- the client writes the current contents at logout.
+function Model:Persist(store)
+  if type(store.sizes) ~= "table" or type(store.slots) ~= "table" then store.sizes, store.slots = {}, {} end
+  self.sizes, self.slots = store.sizes, store.slots
+  for _, rec in pairs(self.slots) do rec.locked = nil end
+  self.bagList = self.bagsFn()
+  self:RebuildOrder()
+end
+
 function Model:OnChange(fn)
   self.listeners[#self.listeners + 1] = fn
 end

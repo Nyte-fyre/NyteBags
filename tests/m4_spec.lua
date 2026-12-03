@@ -150,6 +150,36 @@ M.openBank()
 check(IB.buttons["6:11"].points[1][5] == -41, "bank uses its own column setting")
 M.closeBank()
 
+-- The bank from anywhere: Bank button on the bags, view only
+check(NyteBagsCharDB.data.bank.slots["6:1"] ~= nil, "bank contents saved per character")
+local order = #ns.bank.order
+w.bankButton.scripts.OnClick(w.bankButton)
+check(bw:IsShown() and #ns.bank.order == order and order > 0, "Bank button shows the remembered bank")
+local ob = IB.buttons["6:1"]
+check(ob.nyteCover and ob.nyteCover.shown, "away from the bank: a cover takes the clicks")
+check(not bw.sortButton.shown and not bw.defaultButton.shown and not bw.depositButton.shown, "banker-only buttons hidden")
+local closes = M.bankCloses
+ns.bank:MarkAllDirty()
+bw:Hide() bw:Show()
+check(ns.bank.slots["6:1"] ~= nil and #ns.bank.order == order, "a pending update doesn't wipe it")
+M.openBank()
+check(bw:IsShown() and not ob.nyteCover.shown and bw.defaultButton.shown, "banker opened: live again")
+M.atBank = false -- contents unreadable before the close event arrives
+M.fire("BAG_UPDATE", 6) M.fire("BAG_UPDATE_DELAYED")
+check(ns.bank.slots["6:1"] ~= nil, "late update while closing doesn't wipe it")
+M.closeBank()
+check(not bw:IsShown(), "closes with the bank")
+bw:Show()
+check(ob.nyteCover.shown, "view only again")
+closes = M.bankCloses
+bw:Hide()
+check(M.bankCloses == closes, "closing the view doesn't touch the bank interaction")
+-- next login: loaded from the saved table
+local again = ns.Inventory.New("bank", ns.API.BankBags)
+again:Persist(NyteBagsCharDB.data.bank)
+check(#again.order == order and again.slots["6:1"].itemID == ns.bank.slots["6:1"].itemID, "comes back after a reload")
+check(M.findUnsaveable(NyteBagsCharDB) == nil, "bank record saveable")
+
 M.fire("PLAYER_LOGOUT")
 check(M.findUnsaveable(NyteBagsProbeDB) == nil, "probe DB saveable: " .. tostring((M.findUnsaveable(NyteBagsProbeDB))))
 check(#M.errors == 0, "no errors reached the error handler: " .. table.concat(M.errors, "; "))

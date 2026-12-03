@@ -411,13 +411,13 @@ function Window:StripButton(i)
   -- pick the bag up / put the bag on the cursor in this slot, like the
   -- default bag bar
   b:SetScript("OnDragStart", function(btn)
-    if not btn.isKeyring then API.PickupBag(btn.nyteBag) end
+    if not btn.isKeyring and self.model.available then API.PickupBag(btn.nyteBag) end
   end)
   b:SetScript("OnReceiveDrag", function(btn)
-    if not btn.isKeyring then API.PutInBagSlot(btn.nyteBag) end
+    if not btn.isKeyring and self.model.available then API.PutInBagSlot(btn.nyteBag) end
   end)
   b:SetScript("OnClick", function(btn)
-    if not btn.isKeyring and API.CursorHasItem() then
+    if not btn.isKeyring and self.model.available and API.CursorHasItem() then
       API.PutInBagSlot(btn.nyteBag)
       return
     end
@@ -699,6 +699,7 @@ function Window:Refresh()
     b:SetPoint("TOPLEFT", self.content, "TOPLEFT", p[1], p[2])
     IB.Update(b, m.slots[key], opts)
     setEmptyCount(b, emptyCounts[key])
+    IB.SetViewOnly(b, not m.available, m)
     b:Show()
     keep[key] = true
   end
@@ -800,9 +801,10 @@ end
 
 function Window:OnShow()
   local m = self.model
-  if m:HasDirty() then m:Flush() end
+  -- a closed bank reads as empty: keep what was seen last
+  if m.available and m:HasDirty() then m:Flush() end
   if self.dirty or #m.order == 0 then
-    if #m.order == 0 then m:ScanAll() end
+    if m.available and #m.order == 0 then m:ScanAll() end
     self:Refresh()
   else
     self:UpdateFooter()
