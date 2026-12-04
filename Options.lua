@@ -149,6 +149,7 @@ function Options.Build(parent)
     NC:CreateCheck(parent, "Tint new items until hovered", getOn("showNew"), set("showNew"), RIGHT_W),
     NC:CreateCheck(parent, "Can't wear: red outline (low level: yellow)", getOn("showUnusable"),
       set("showUnusable"), RIGHT_W),
+    NC:CreateCheck(parent, "Leftover quest items (x or ?)", getOn("markLeftovers"), set("markLeftovers"), RIGHT_W),
     NC:CreateCheck(parent, "Tooltips: item counts per character", getOn("showCounts"), set("showCounts"), RIGHT_W),
     NC:CreateHeader(parent, "Vendor and bank", RIGHT_W),
     NC:CreateCheck(parent, "Sell junk automatically", function() return profile().autoSellJunk == true end,

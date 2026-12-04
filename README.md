@@ -10,6 +10,7 @@ One combined bag and bank window in the Nyte look, for WoW: Forever. Part of the
 - Item level, quest, junk and new-item markers, and Sell junk at vendors (optionally automatic).
 - Look through your bank from anywhere with the Bank button (as it was on your last visit).
 - Item tooltips show how many each of your characters has, and gear you can't wear gets a red or yellow outline.
+- Leftover quest items are marked so you can clear them out.
 - Deposit all reagents into the bank with one click, or every time the bank opens.
 - Drag either window anywhere (or lock them); positions are saved per profile.
 - Settings in the shared Nyte window; profiles, import and export through NyteCore.

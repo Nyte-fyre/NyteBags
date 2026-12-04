@@ -24,7 +24,10 @@ _G.C_TooltipInfo = { GetHyperlink = function(l)
   return { lines = lines[id] or { { type = 22 } } }
 end }
 local post
-_G.TooltipDataProcessor = { AddTooltipPostCall = function(_, f) post = f end }
+_G.TooltipDataProcessor = { AddTooltipPostCall = function(_, f)
+  local before = post
+  post = function(...) if before then before(...) end f(...) end
+end }
 _G.GetInventoryItemID = function(_, slot) if slot == 16 then return 19019 end end
 
 M.uncached = {}

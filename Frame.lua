@@ -31,6 +31,7 @@ end
 -- Search. Terms are separated by spaces and all must match:
 --   text        part of the name, type, subtype or equip slot ("cloth", "head")
 --   ilvl>N      gear item level (also <, >=, <=, =); weapons and armor only
+--   leftover    quest items no current quest needs
 ---------------------------------------------------------------------------
 local Search = {}
 NB.Search = Search
@@ -48,6 +49,8 @@ function Search.Parse(text)
     local op, n = word:match("^i?lvl([<>=]=?)(%d+)$")
     if op and OPS[op] then
       terms[#terms + 1] = { kind = "ilvl", op = op, n = tonumber(n) }
+    elseif word == "leftover" or word == "leftovers" then
+      terms[#terms + 1] = { kind = "leftover" }
     else
       terms[#terms + 1] = { kind = "text", text = word }
     end
@@ -70,6 +73,8 @@ function Search.Matches(rec, terms)
       if not d or (d.classID ~= 2 and d.classID ~= 4) then return false end
       local lvl = API.ItemLevel(rec.bag, rec.slot, rec.link)
       if not lvl or not OPS[t.op](lvl, t.n) then return false end
+    elseif t.kind == "leftover" then
+      if not NB.Leftovers.State(rec) then return false end
     else
       local slotName = d and d.equipLoc and d.equipLoc ~= "" and _G[d.equipLoc]
       local nameFromLink = type(rec.link) == "string" and rec.link:match("%[(.-)%]")
@@ -243,6 +248,7 @@ function Window:BuildSearch()
     GameTooltip:SetText("Search")
     GameTooltip:AddLine("Name, type or slot (cloth, potion, head).", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine("ilvl>50, ilvl<=30: item level of gear.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("leftover: quest items you may not need.", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine("Several words: all must match.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
@@ -360,6 +366,7 @@ function Window:Settings()
     markJunk = p.markJunk ~= false,
     showNew = p.showNew ~= false,
     showUnusable = p.showUnusable ~= false,
+    markLeftovers = p.markLeftovers ~= false,
   }
 end
 

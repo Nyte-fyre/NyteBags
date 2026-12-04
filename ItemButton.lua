@@ -94,6 +94,11 @@ local function styleButton(b)
   o.junk:SetTexture(IB.COIN_ICON)
   o.junk:SetSize(12, 12)
   o.junk:SetPoint("BOTTOMLEFT", 2, 2)
+  -- leftover quest item: "x" (its quest is finished) or "?" (no current quest)
+  o.left = nc:CreateText(o, "", s.fontSizeSection, "text")
+  nc:StyleFont(o.left, s.fontSizeSection, "text", "OUTLINE")
+  o.left:SetPoint("BOTTOMLEFT", 3, 1)
+  o.left:Hide()
   o.new = o:CreateTexture(nil, "ARTWORK")
   o.new:SetTexture(FLAT)
   o.new:SetPoint("TOPLEFT", 1, -1)
@@ -125,6 +130,7 @@ function IB.UpdateOverlays(b, rec, opts)
     o.junk:Hide()
     o.new:Hide()
     o.wear:Hide()
+    o.left:Hide()
     b.nyteQuest, b.nyteJunk, b.nyteNew, b.nyteWear = nil, nil, nil, nil
     return
   end
@@ -167,6 +173,15 @@ function IB.UpdateOverlays(b, rec, opts)
   b.nyteJunk = opts.markJunk ~= false and rec.quality == 0 and not rec.noValue or nil
   o.junk:SetShown(b.nyteJunk and true or false)
   if b.icon then b.icon:SetAlpha(b.nyteJunk and IB.JUNK_ALPHA or 1) end
+  local left = opts.markLeftovers ~= false and NB.Leftovers.State(rec) or nil
+  if left == "done" then
+    o.left:SetText("x")
+    o.left:SetTextColor(1, 0.4, 0.3)
+  elseif left then
+    o.left:SetText("?")
+    o.left:SetTextColor(0.8, 0.8, 0.8)
+  end
+  o.left:SetShown(left ~= nil)
   -- new item
   b.nyteNew = opts.showNew ~= false and API.IsNewItem(rec.bag, rec.slot) or nil
   o.new:SetShown(b.nyteNew and true or false)
@@ -194,7 +209,10 @@ function IB.Get(bag, slot, holder)
     if NB.Categories then NB.Categories.OnItemClick(btn, mouseButton) end
   end)
   -- Blizzard's OnEnter clears the item's "new" flag; drop our marker too.
-  b:HookScript("OnEnter", function(btn) IB.ClearNew(btn) end)
+  b:HookScript("OnEnter", function(btn)
+    IB.lastHover = btn -- for the blocked-action log
+    IB.ClearNew(btn)
+  end)
   buttons[key] = b
   return b
 end

@@ -42,6 +42,7 @@ local DEFAULTS = {
   markJunk = true,          -- grey items: coin icon, dimmer
   showNew = true,           -- newly looted items tinted until hovered
   showUnusable = true,      -- gear outline: red = can't wear, yellow = level too low
+  markLeftovers = true,     -- quest items whose quest is finished: "x", or "?" when not sure
   showCounts = true,        -- item tooltips: how many each character has
   autoSellJunk = false,     -- sell grey items when a vendor opens
   autoDepositReagents = false, -- deposit reagents when the bank opens
@@ -107,8 +108,11 @@ local function startSession()
   NB.session = session
 end
 
+local recentEvents = {} -- the last 15, for the blocked-action log
 local function logEvent(event, ...)
   if not session then return end
+  recentEvents[#recentEvents + 1] = string.format("t=%.1f %s", now() - session.t0, event)
+  if #recentEvents > 15 then table.remove(recentEvents, 1) end
   local e = session.events[event]
   if not e then
     e = { ooc = 0, combat = 0, args = {} }
@@ -607,6 +611,34 @@ local function secureVar(tbl, key)
   if not ok then return "error" end
   return yes and "secure" or ("tainted by " .. tostring(by))
 end
+-- What Blizzard's click code for a bag item reads on its way to using it.
+local CLICK_GLOBALS = { "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFrame", "AuctionFrame", "AuctionHouseFrame",
+  "TradeFrame", "StackSplitFrame", "ItemButtonUtil", "ItemLocation", "BankUtil_IsAccountBankDepositRefundable",
+  "ContainerFrameItemButton_OnClick", "MerchantFrame_ResetRefundItem", "AzeriteRespecFrame", "RuneforgeFrame",
+  "ItemUpgradeFrame", "ObliterumForgeFrame", "ChallengesKeystoneFrame", "C_Container", "EventRegistry" }
+local CLICK_FIELDS = { "bagID", "GetBagID", "OnClick", "OnModifiedClick", "containerFrame", "hasItem" }
+
+-- The item under the mouse, the call stack, and everything not secure.
+local function clickReport()
+  local r, b = { tainted = {} }, NB.ItemButton.lastHover
+  local function note(label, tbl, key)
+    local v = secureVar(tbl, key)
+    if v ~= "secure" then r.tainted[#r.tainted + 1] = label .. ": " .. v end
+  end
+  for _, name in ipairs(CLICK_GLOBALS) do note(name, nil, name) end
+  if b then
+    local m = NB.bags:Owns(b.nyteBag) and NB.bags or NB.bank
+    local rec = m.slots[b.nyteKey]
+    r.slot, r.item, r.itemID = b.nyteKey, rec and rec.link and rec.link:match("%[.-%]"), rec and rec.itemID
+    r.visible = b:IsVisible() and true or false
+    r.covered = b.nyteCover and b.nyteCover:IsShown() and true or false
+    for _, key in ipairs(CLICK_FIELDS) do note("button." .. key, b, key) end
+  end
+  local ok, stack = pcall(_G.debugstack or function() end, 3, 14, 4)
+  if ok and type(stack) == "string" then r.stack = string.sub(stack, 1, 1500) end
+  return r
+end
+
 local function onBlocked(event, addon, func)
   if addon ~= addonName or not session then return end
   session.blocked = session.blocked or {}
@@ -617,7 +649,10 @@ local function onBlocked(event, addon, func)
   local recent = {}
   for i = math.max(1, #session.hookLog - 11), #session.hookLog do recent[#recent + 1] = session.hookLog[i] end
   if NB.Bank and NB.Bank.TraceBankType then NB.Bank.TraceBankType("blocked " .. tostring(func)) end
+  local okClick, click = pcall(clickReport)
   session.blocked[#session.blocked + 1] = {
+    click = okClick and click or tostring(click), bagsShown = NB.window:IsShown() and true or false,
+    recentEvents = { unpack(recentEvents) },
     t = math.floor(now() - session.t0), event = event, func = tostring(func), combat = inCombat(),
     atBank = NB.bank.available, merchant = _G.MerchantFrame and _G.MerchantFrame:IsShown() or false,
     bankType = bankPanel and secureVar(bankPanel, "bankType") or "no BankPanel",
@@ -696,6 +731,11 @@ handlers.PLAYER_INTERACTION_MANAGER_FRAME_HIDE = function(kindId)
 end
 -- Leveling up or learning a skill changes what can be worn. A moment later
 -- (skill-ups come in bursts), and only drawn when a window is open.
+function NB.RedrawOverlays()
+  for _, w in ipairs({ NB.window, NB.bankWindow }) do
+    if w:IsShown() then w:UpdateOverlays() else w.dirty = true end
+  end
+end
 local wearQueued = false
 handlers.PLAYER_LEVEL_UP = function()
   if wearQueued then return end
@@ -703,12 +743,13 @@ handlers.PLAYER_LEVEL_UP = function()
   C_Timer.After(0.5, function()
     wearQueued = false
     API.ClearWearCache()
-    for _, w in ipairs({ NB.window, NB.bankWindow }) do
-      if w:IsShown() then w:UpdateOverlays() else w.dirty = true end
-    end
+    NB.RedrawOverlays()
   end)
 end
 handlers.SKILL_LINES_CHANGED = handlers.PLAYER_LEVEL_UP
+for _, ev in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE" }) do
+  handlers[ev] = function() NB.Leftovers.Queue() end
+end
 handlers.PLAYER_EQUIPMENT_CHANGED = function() NB.Counts.WornChanged() end
 handlers.PLAYER_LOGOUT = function()
   NB.Counts.Update()
@@ -749,6 +790,7 @@ local COMMANDS = {
   { "config", "open the Bags settings (also in /nyte)" },
   { "categories", "list your own categories" },
   { "removecategory Name", "delete one of your categories (its items go back to automatic)" },
+  { "leftovers", "list quest items you may not need any more" },
   { "forget Name", "stop counting a deleted or renamed character's items in tooltips" },
   { "api", "what this client's bag API supports" },
   { "log", "what this session has recorded so far" },
@@ -810,6 +852,8 @@ local function onSlash(msg)
     else
       chat("no category of yours called \"" .. name .. "\". /nytebags categories lists them.")
     end
+  elseif cmd == "leftovers" then
+    NB.Leftovers.List()
   elseif cmd == "forget" then
     local name = NB.Counts.Forget(rest)
     chat(name and ("forgot " .. name .. "'s items.") or ("no other character called \"" .. rest .. "\" is saved."))
@@ -846,6 +890,7 @@ local function start(NC)
   if type(NB.db.char.bank) ~= "table" then NB.db.char.bank = {} end
   NB.bank:Persist(NB.db.char.bank)
   NB.Counts.Setup()
+  NB.Leftovers.Setup()
   startSession()
   SLASH_NYTEBAGS1 = "/nytebags"
   SlashCmdList.NYTEBAGS = onSlash

@@ -379,6 +379,51 @@ function API.WornItems()
   return t
 end
 
+-- The quests being done now: { { id, title, text, items, repeatable }, ... }.
+--   text   everything the log says about the quest, and the item it lets you use
+--   items  objective lines that ask for an item ("0/8 Crag Coyote Fang")
+-- Second result: false when the log couldn't be read in full.
+function API.QuestLog()
+  local num, info = fn("C_QuestLog.GetNumQuestLogEntries"), fn("C_QuestLog.GetInfo")
+  if not (num and info) then return {}, false end
+  local ok, entries, total = pcall(num)
+  entries, total = API.Plain(entries), API.Plain(total)
+  if not ok or type(entries) ~= "number" or type(total) ~= "number" then return {}, false end
+  local list = {}
+  for i = 1, entries do
+    local q = try(info, i)
+    local id = type(q) == "table" and not API.Plain(q.isHeader) and API.Plain(q.questID)
+    if type(id) == "number" and id > 0 then
+      local parts, items = { API.Plain(q.title) or "" }, {}
+      for _, o in ipairs(try(fn("C_QuestLog.GetQuestObjectives"), id) or {}) do
+        local text = API.Plain(o.text)
+        if type(text) == "string" then
+          parts[#parts + 1] = text
+          if API.Plain(o.type) == "item" then items[#items + 1] = text end
+        end
+      end
+      local getText = fn("GetQuestLogQuestText")
+      if getText then
+        local okT, description, objectives = pcall(getText, i)
+        if okT then
+          parts[#parts + 1] = API.Plain(description) or ""
+          parts[#parts + 1] = API.Plain(objectives) or ""
+        end
+      end
+      parts[#parts + 1] = API.Plain(try(fn("GetQuestLogSpecialItemInfo"), i)) or ""
+      list[#list + 1] = { id = id, title = parts[1], text = table.concat(parts, "\n"), items = items,
+        repeatable = API.Plain(try(fn("C_QuestLog.IsRepeatableQuest"), id)) == true }
+    end
+  end
+  return list, #list >= total
+end
+
+-- Turned in (and not picked up again).
+function API.QuestFinished(id)
+  return API.Plain(try(fn("C_QuestLog.IsOnQuest"), id)) == false
+    and API.Plain(try(fn("C_QuestLog.IsQuestFlaggedCompleted"), id)) == true
+end
+
 -- Calls f(tooltip, itemID) whenever the main or a chat-link tooltip shows an item.
 function API.OnItemTooltip(f)
   local add, types = fn("TooltipDataProcessor.AddTooltipPostCall"), Enum and Enum.TooltipDataType
@@ -570,7 +615,8 @@ API.FUNCTIONS = {
   "C_EventUtils.IsEventValid", "C_XMLUtil.GetTemplateInfo", "SetItemButtonTexture", "SetItemButtonCount",
   "SetItemButtonQuality", "SetItemButtonDesaturated", "SetItemButtonTextureVertexColor", "IsShiftKeyDown",
   "C_TooltipInfo.GetBagItem", "C_TooltipInfo.GetHyperlink", "TooltipDataProcessor.AddTooltipPostCall",
-  "GetInventoryItemID", "CursorHasItem", "ClearCursor", "PickupBagFromSlot", "PutItemInBag",
+  "GetInventoryItemID", "C_QuestLog.GetInfo", "C_QuestLog.GetQuestObjectives", "C_QuestLog.IsOnQuest",
+  "C_QuestLog.IsQuestFlaggedCompleted", "GetQuestLogQuestText", "GetQuestLogSpecialItemInfo", "CursorHasItem", "ClearCursor", "PickupBagFromSlot", "PutItemInBag",
   "C_Container.PickupBagFromSlot", "C_Container.PutItemInBag",
 }
 
@@ -604,7 +650,7 @@ API.EVENTS = {
   "PLAYER_MONEY", "CURRENCY_DISPLAY_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE",
   "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
   "AUCTION_HOUSE_SHOW", "TRADE_SHOW", "TRADE_CLOSED", "USE_COMBINED_BAGS_CHANGED",
-  "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "PLAYER_LOGOUT",
+  "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "PLAYER_LOGOUT",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN",
 }
 

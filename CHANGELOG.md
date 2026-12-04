@@ -5,6 +5,7 @@
 - New Bank button on the bags: look through your bank from anywhere, as it was on your last visit. Search, View and tooltips work; moving items still needs a banker.
 - Item tooltips show how many each of your characters has (bags, bank and worn gear). Log in to each character once so its items are saved; mail isn't counted. `/nytebags forget Name` removes a deleted character.
 - Gear you can't wear gets a red outline (wrong armor or weapon type, class or skill). Gear you're too low level for gets a yellow one. Both can be turned off in the settings.
+- Leftover quest items are marked: "x" when the quest that asked for them is finished, "?" when no current quest mentions them. Search `leftover` or type `/nytebags leftovers` to see them all. Nyte Bags never deletes anything; check an item before you do, because a later quest may want it. Alt + right-click an item and choose a category to remove its marker.
 
 ## 1.0.0 (2026-12-01)
 First release on CurseForge. Everything from 0.1 to 0.8.2 below, tested in game on WoW: Forever.
