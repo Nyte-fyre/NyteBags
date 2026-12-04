@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (2026-12-03)
+## 1.1.0 (2026-12-04)
 - The bank window has its own columns, item size, spacing, scale and opacity. In the Bags settings, pick Bags or Bank at the top of Layout. The bank starts with your current bag settings.
 - New Bank button on the bags: look through your bank from anywhere, as it was on your last visit. Search, View and tooltips work; moving items still needs a banker.
 - Item tooltips show how many each of your characters has (bags, bank and worn gear). Log in to each character once so its items are saved; mail isn't counted. `/nytebags forget Name` removes a deleted character.
