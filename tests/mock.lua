@@ -514,7 +514,7 @@ blizzard("CloseBag", function(id)
   if f and f:IsShown() then f:Hide() return true end
   return false
 end)
-blizzard("OpenBackpack", function() OpenBag(0) end)
+blizzard("OpenBackpack", function() if not M.bagFrames[0]:IsShown() then ToggleBackpack() end end)
 blizzard("CloseBackpack", function() return CloseBag(0) end)
 blizzard("ToggleBag", function(id)
   if not M.allowedToOpen then return end

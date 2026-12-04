@@ -364,7 +364,8 @@ end
 -- hooksecurefunc post-hooks open and close the Nyte window to match. One
 -- key press or event can call several of them (ToggleAllBags closes each
 -- bag), so calls in the same frame (same GetTime) are read together:
---   a toggle flips the window from how it was before the first call;
+--   a toggle flips the window from how it was before the first call
+--   (unless it was only a step inside an open, see decideLater);
 --   an open shows it if Blizzard's bags are open;
 --   a close hides it if Blizzard's bags are now closed.
 -- Nothing here ever calls Blizzard's bag functions.
@@ -438,6 +439,30 @@ local function begin()
   return burst
 end
 
+local function apply(target)
+  local w, blizz = NB.window, blizzardOpen()
+  if target and not shown() and allowedToOpen() then
+    w.quietSound = blizz -- Blizzard's bag frames played the sound
+    w:Show()
+    w.quietSound = nil
+  elseif not target and shown() then
+    w.quietSound = not blizz
+    w:Hide()
+    w.quietSound = nil
+  end
+end
+
+-- The window was open and Blizzard's hidden bags just opened through a
+-- toggle (they can be out of step: the x only closes the Nyte window).
+-- Either the player pressed B to close, or the bank, mailbox or a vendor
+-- opened the bags: OpenAllBags toggles the backpack inside. The outermost
+-- call reports last, so decide once this frame's calls are all in.
+local function decideLater(b)
+  if b.waiting then return end
+  b.waiting = true
+  C_Timer.After(0, function() apply(b.last == "open") end)
+end
+
 local function resolve(b)
   local w = NB.window
   if not w then return end
@@ -452,6 +477,7 @@ local function resolve(b)
       target = true
     end
   elseif b.toggle then
+    if b.before and blizzardOpen() then return decideLater(b) end
     target = not b.before
   elseif b.opened and blizzardOpen() then
     target = true
@@ -460,16 +486,7 @@ local function resolve(b)
   else
     return
   end
-  local blizz = blizzardOpen()
-  if target and not shown() and allowedToOpen() then
-    w.quietSound = blizz -- Blizzard's bag frames played the sound
-    w:Show()
-    w.quietSound = nil
-  elseif not target and shown() then
-    w.quietSound = not blizz
-    w:Hide()
-    w.quietSound = nil
-  end
+  apply(target)
 end
 
 -- what each Blizzard function means for the window
@@ -507,6 +524,7 @@ local function onCall(name, a1)
   end
   local b = begin()
   KINDS[name](b, a1)
+  if name:find("^Open") then b.last = "open" elseif name:find("^Toggle") then b.last = "toggle" end
   -- an opened keyring shows the window even when the bags were closed
   if b.keyOpened and not b.toggle then
     if not shown() and allowedToOpen() and NB.window then NB.window:Show() end

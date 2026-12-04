@@ -179,6 +179,42 @@ byBag[1].scripts.OnClick(byBag[1])
 check(w.filterBag == 1 and #put == 2, "a normal click still filters")
 byBag[1].scripts.OnClick(byBag[1])
 
+---------------------------------------------------------------------------
+-- Auto-open (bank, mailbox, vendor) never closes bags that are already open
+---------------------------------------------------------------------------
+M.closeBank()
+CloseAllBags() w:Hide()
+local hides = 0
+w.frame:HookScript("OnHide", function() hides = hides + 1 end)
+ToggleBackpack()               -- B: both open
+w:Hide()                       -- x: only the Nyte window closes
+ToggleBackpack()               -- B: Nyte opens, Blizzard's hidden bags close
+M.runTimers()
+check(w:IsShown() and not ns.Mirror.BlizzardOpen(), "out of step: Nyte open, Blizzard's bags closed")
+hides = 0
+M.openBank()
+M.runTimers()
+check(w:IsShown() and hides == 0, "opening the bank leaves open bags open")
+M.closeBank()
+M.runTimers()
+w:Hide() CloseAllBags()
+ToggleBackpack() w:Hide() ToggleBackpack()
+M.runTimers()
+check(w:IsShown() and not ns.Mirror.BlizzardOpen(), "out of step again")
+ToggleBackpack()
+M.runTimers()
+check(not w:IsShown(), "B still closes them")
+CloseAllBags() ToggleAllBags() w:Hide() ToggleAllBags()
+M.runTimers()
+ToggleAllBags()
+M.runTimers()
+check(not w:IsShown(), "so does ToggleAllBags")
+CloseAllBags()
+M.openBank() M.runTimers()
+check(w:IsShown(), "bank opens closed bags")
+M.closeBank() M.runTimers()
+check(not w:IsShown(), "and closes them again")
+
 -- bankType trace (who wrote BankPanel.bankType, secure or not)
 local tr = ns.session.bankTypeTrace
 local sawWrite = false
