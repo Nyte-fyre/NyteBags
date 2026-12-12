@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The settings window can be resized: drag its bottom-right corner, right-click the corner for the normal size (NyteCore v0.9.0).
+
 ## 1.2.0 (2026-12-11)
 - The bank shows your empty bag slots next to its bags. Drop a bag on one to add it, or drag an empty bag off.
 - New + button after the last bank bag slot: buys the next one. Hover it for the price; the game asks before you pay.
