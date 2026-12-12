@@ -706,12 +706,22 @@ end
 handlers.PLAYERBANKBAGSLOTS_CHANGED = function()
   if NB.bank.available then scanBank() end
 end
-handlers.BANK_TABS_CHANGED = handlers.PLAYERBANKBAGSLOTS_CHANGED
+-- A bank slot was bought: it's empty, so no size changed; redraw the strip.
+local function redrawBank()
+  if not (NB.bank.available and NB.bankWindow) then return end
+  NB.bankWindow.dirty = true
+  if NB.bankWindow:IsShown() then NB.bankWindow:Refresh() end
+end
+handlers.BANK_TABS_CHANGED = function()
+  if NB.bank.available then scanBank() end
+  redrawBank()
+end
 -- A bag was equipped, swapped or removed: rescan, and redraw the window
 -- even if no size changed (the bag strip icon may have).
 handlers.BAG_CONTAINER_UPDATE = function()
   scanBags()
   if NB.bank.available then scanBank() end
+  redrawBank()
   if NB.window then
     NB.window.dirty = true
     if NB.window:IsShown() then NB.window:Refresh() end

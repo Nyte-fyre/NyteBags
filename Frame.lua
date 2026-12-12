@@ -396,7 +396,7 @@ local function stripTooltip(b)
     GameTooltip:SetText(API.BagName(bag) or (bag == API.BACKPACK and "Backpack") or ("Bag " .. bag))
     GameTooltip:AddLine(string.format("%d of %d slots free", total - used, total), 0.8, 0.8, 0.8)
     GameTooltip:AddLine(w.filterBag == bag and "Click to show all bags." or "Click to show only this bag.", 0.8, 0.8, 0.8, true)
-    if API.BagInvSlot(bag) then
+    if w.model.available and API.CanMoveBag(bag) then
       GameTooltip:AddLine("Drag to remove it (it has to be empty), or drop a bag here to swap.", 0.8, 0.8, 0.8, true)
     end
   end
@@ -453,12 +453,50 @@ function Window:StripButton(i)
   return b
 end
 
+-- "+" after the last bank bag slot: buys the next one. after: how many
+-- buttons come before it. Returns true when it's shown.
+function Window:RefreshBuyButton(after)
+  local b = self.buyButton
+  local show = self.model.available and API.BankSlotOffer() ~= nil
+  if show and not b then
+    b = API.CreateBuyBankSlotButton(self.strip)
+    if not b then return false end
+    local nc = NC()
+    b:SetSize(STRIP_BUTTON, STRIP_BUTTON)
+    nc:StyleFrame(b, { bg = "bgAlt", border = "border" })
+    b.plus = nc:CreateText(b, "+", nc.style.fontSizeSection, "accent")
+    b.plus:SetPoint("CENTER", 0, 0)
+    b:HookScript("OnEnter", function(btn)
+      nc:SetBorderColor(btn, nc.style.colors.accent)
+      local cost, canAfford = API.BankSlotOffer()
+      if not (GameTooltip and cost) then return end
+      GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+      GameTooltip:SetText("Buy a bank bag slot")
+      GameTooltip:AddLine("Cost: " .. Window.FormatMoney(cost), 1, 1, 1)
+      if not canAfford then GameTooltip:AddLine("You can't afford it yet.", 1, 0.4, 0.4) end
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function(btn)
+      nc:SetBorderColor(btn, nc.style.colors.border)
+      if GameTooltip then GameTooltip:Hide() end
+    end)
+    self.buyButton = b
+  end
+  if not b then return false end
+  b:ClearAllPoints()
+  b:SetPoint("LEFT", self.strip, "LEFT", after * (STRIP_BUTTON + 3), 0)
+  b:SetShown(show)
+  return show
+end
+
 function Window:RefreshStrip(opts)
   local bags = {}
   for _, bag in ipairs(self.model.bagList) do
-    -- empty bag slots too (bags window), so a new bag can be dropped in
+    -- empty bag slots too, so a new bag can be dropped in (the bank's only
+    -- at a banker, and only the ones already bought)
     if not API.IsKeyring(bag) and ((self.model.sizes[bag] or 0) > 0
-        or (self.kind == "bags" and API.BagInvSlot(bag))) then
+        or (self.kind == "bags" and API.BagInvSlot(bag))
+        or (self.kind == "bank" and self.model.available and API.OwnsBankSlot(bag))) then
       bags[#bags + 1] = bag
     end
   end
@@ -483,6 +521,7 @@ function Window:RefreshStrip(opts)
     b:Show()
   end
   for j = i + 1, #self.stripButtons do self.stripButtons[j]:Hide() end
+  if self.kind == "bank" and self:RefreshBuyButton(i) then i = i + 1 end
   self:UpdateStripStates()
   self.strip:SetShown(opts.showBagStrip)
   return i * (STRIP_BUTTON + 3) + 6

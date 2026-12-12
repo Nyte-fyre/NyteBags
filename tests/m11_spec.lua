@@ -1,0 +1,92 @@
+-- m11_spec.lua: empty bank bag slots and the "+" that buys the next one.
+-- Run with: python tests/run.py
+local ROOT = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$") or "."
+local M = dofile(ROOT .. "/tests/mock.lua")
+local failures, checks = 0, 0
+local out = io.write
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failures = failures + 1
+    out("FAIL: " .. msg .. "\n")
+  end
+end
+
+Enum.BankType = { Character = 0, Guild = 1, Account = 2 }
+local owned, max, bought = 3, 4, 0
+C_Bank.FetchNumPurchasedBankTabs = function() return owned end
+C_Bank.HasMaxBankTabs = function() return owned >= max end
+C_Bank.FetchNextPurchasableBankTabData = function()
+  if owned < max then return { tabCost = 12345, canAfford = false } end
+end
+C_Bank.PurchaseBankTab = function() bought = bought + 1 end
+local moved, cursorItem = {}, false
+C_Container.PickupContainerItem = function(bag, slot) moved[#moved + 1] = bag .. ":" .. slot end
+_G.PickupBagFromSlot = function() error("bank bags don't use this") end
+_G.PutItemInBag = function() error("bank bags don't use this") end
+_G.CursorHasItem = function() return cursorItem end
+
+local ns = M.loadToc(ROOT, "NyteBags")
+M.fire("ADDON_LOADED", "NyteBags")
+M.fire("PLAYER_LOGIN")
+local bw = ns.bankWindow
+local function strip()
+  local t, by = {}, {}
+  for _, s in ipairs(bw.stripButtons) do
+    if s.shown then t[#t + 1] = s.nyteBag .. (s.isEmptySlot and "e" or "") by[s.nyteBag] = s end
+  end
+  return table.concat(t, ","), by
+end
+
+M.openBank() M.runTimers()
+local text, by = strip()
+check(text == "6,7,8e", "main bank, the bag, and the bought empty slot: " .. text)
+local buy = bw.buyButton
+check(buy and buy.shown and buy.template == "BankPanelPurchaseButtonScriptTemplate", "+ shown, on Blizzard's own template")
+check(buy and buy.scripts.OnClick == nil, "its click is left to Blizzard")
+check(buy and buy.points[#buy.points][4] == 3 * 23, "right after the last slot")
+
+local lines = {}
+_G.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+  SetText = function(_, t) lines[#lines + 1] = t end, AddLine = function(_, t) lines[#lines + 1] = t end }
+for _, h in ipairs(buy.hooks.OnEnter) do h(buy) end
+check(table.concat(lines, "|"):find("Cost: 1", 1, true) and #lines == 3, "tooltip: price, and can't afford")
+
+-- bags go in, out and swap the way the default bank does it
+by[8].scripts.OnReceiveDrag(by[8])
+check(moved[1] == "-2:3", "dropping a bag on the empty slot: " .. tostring(moved[1]))
+cursorItem = true
+by[8].scripts.OnClick(by[8])
+check(moved[2] == "-2:3", "clicking it with a bag on the cursor")
+cursorItem = false
+by[7].scripts.OnDragStart(by[7])
+check(moved[3] == "-2:2", "dragging a bank bag off")
+
+-- a bag arrives in the slot
+M.sizes[8] = 12
+M.fire("PLAYERBANKSLOTS_CHANGED") M.runTimers()
+check(strip() == "6,7,8", "equipped bag fills the slot: " .. strip())
+M.sizes[8] = 0
+M.fire("BAG_CONTAINER_UPDATE")
+check(strip() == "6,7,8e", "removed: empty again")
+
+-- buying the last slot
+owned, max = 2, 3
+M.fire("BANK_TABS_CHANGED", 0)
+check(strip() == "6,7" and buy.shown, "unbought slots aren't shown, only the +: " .. strip())
+owned = 3
+M.fire("BANK_TABS_CHANGED", 0)
+check(strip() == "6,7,8e", "the new slot shows as soon as it's bought: " .. strip())
+check(not buy.shown, "+ gone when every slot is owned")
+check(bought == 0, "Nyte Bags never buys by itself")
+
+-- away from the banker
+max = 4
+M.closeBank() M.runTimers()
+ns.Bank.Toggle()
+check(strip() == "6,7", "remembered bank: no empty slots: " .. strip())
+check(not buy.shown, "and no +")
+
+check(#M.errors == 0 and #ns.session.errors == 0, "no errors: " .. table.concat(M.errors, "; ") .. table.concat(ns.session.errors, "; "))
+out(string.format("m11_spec: %d checks, %d failed\n", checks, failures))
+return failures

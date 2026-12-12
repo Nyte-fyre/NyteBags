@@ -480,6 +480,37 @@ local function characterBankType()
   return type(t) == "number" and t or 0
 end
 
+-- Has this bank bag slot been bought? (Only known at a banker.)
+function API.OwnsBankSlot(bag)
+  local n = API.Plain(try(fn("C_Bank.FetchNumPurchasedBankTabs"), characterBankType()))
+  if type(n) ~= "number" then return false end
+  for i, id in ipairs(bankBags) do
+    if id == bag then return i <= n end
+  end
+  return false
+end
+
+-- The next bank bag slot for sale: cost in copper, can it be afforded.
+-- nil when every slot is owned.
+function API.BankSlotOffer()
+  if API.Plain(try(fn("C_Bank.HasMaxBankTabs"), characterBankType())) == true then return nil end
+  local d = try(fn("C_Bank.FetchNextPurchasableBankTabData"), characterBankType())
+  if type(d) ~= "table" then return nil end
+  local cost = API.Plain(d.tabCost)
+  if type(cost) ~= "number" then return nil end
+  return cost, API.Plain(d.canAfford) == true
+end
+
+-- A button that buys the next bank slot. Buying is restricted to Blizzard's
+-- code, so this is Blizzard's own template for addons: its click opens the
+-- game's confirmation with the price. Never set its OnClick.
+function API.CreateBuyBankSlotButton(parent)
+  local ok, b = pcall(_G.CreateFrame, "Button", nil, parent, "BankPanelPurchaseButtonScriptTemplate")
+  if not ok or not b then return nil end
+  b:SetAttribute("overrideBankType", characterBankType())
+  return b
+end
+
 function API.CanDepositReagents()
   if not AutoDepositFn then return false end
   if not SupportsDepositFn then return true end
@@ -554,13 +585,33 @@ function API.BagInvSlot(bag)
   return type(inv) == "number" and inv > 0 and inv or nil
 end
 
+-- A bank bag as the default bank addresses it: an item in the container
+-- "Characterbanktab", slot 2 and up (slot 1 is the main bank).
+local PickupItemFn = fn("C_Container.PickupContainerItem")
+local function bankBagItem(bag)
+  local holder = BagIndex and BagIndex.Characterbanktab
+  if type(holder) ~= "number" or not PickupItemFn then return nil end
+  for i = 2, #bankBags do
+    if bankBags[i] == bag then return holder, i end
+  end
+end
+
+function API.CanMoveBag(bag)
+  return bankBagItem(bag) ~= nil or API.BagInvSlot(bag) ~= nil
+end
+
 function API.PickupBag(bag)
+  local holder, slot = bankBagItem(bag)
+  if holder then return (pcall(PickupItemFn, holder, slot)) end
   local inv = API.BagInvSlot(bag)
   if not (inv and PickupBagFn) then return false end
   return (pcall(PickupBagFn, inv))
 end
 
 function API.PutInBagSlot(bag)
+  -- with a bag on the cursor the same call equips or swaps it
+  local holder, slot = bankBagItem(bag)
+  if holder then return (pcall(PickupItemFn, holder, slot)) end
   local inv = API.BagInvSlot(bag)
   if not (inv and PutItemInBagFn) then return false end
   return (pcall(PutItemInBagFn, inv))
@@ -598,7 +649,7 @@ API.FUNCTIONS = {
   "C_Item.GetItemSubClassInfo",
   -- bank
   "C_Bank.CanViewBank", "C_Bank.FetchPurchasedBankTabData", "C_Bank.FetchNumPurchasedBankTabs",
-  "C_Bank.CanPurchaseBankTab", "C_Bank.HasMaxBankTabs", "C_Bank.AutoDepositItemsIntoBank",
+  "C_Bank.CanPurchaseBankTab", "C_Bank.FetchNextPurchasableBankTabData", "C_Bank.HasMaxBankTabs", "C_Bank.AutoDepositItemsIntoBank",
   "C_Bank.CloseBankFrame", "CloseBankFrame", "GetNumBankSlots", "C_Bank.FetchBankLockedReason",
   "C_PlayerInteractionManager.IsInteractingWithNpcOfType",
   -- money, currency
