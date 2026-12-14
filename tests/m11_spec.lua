@@ -87,6 +87,20 @@ ns.Bank.Toggle()
 check(strip() == "6,7", "remembered bank: no empty slots: " .. strip())
 check(not buy.shown, "and no +")
 
+-- the chat prefix follows NyteCore's color theme
+ns.Print("one")
+check(M.printed[#M.printed] == "|cff8a7dffNyte Bags|r: one", "default theme: purple prefix")
+if NyteCore.SetTheme then
+  NyteCore:SetTheme("orange")
+  NyteCore.ApplySavedTheme() -- what the reload does
+  ns.Print("two")
+  local line = M.printed[#M.printed]
+  check(line == "|c" .. NyteCore:Hex("accent") .. "Nyte Bags|r: two" and not line:find("8a7dff", 1, true),
+    "orange theme: prefix follows: " .. line)
+  NyteCore:SetTheme("purple")
+  NyteCore.ApplySavedTheme()
+end
+
 check(#M.errors == 0 and #ns.session.errors == 0, "no errors: " .. table.concat(M.errors, "; ") .. table.concat(ns.session.errors, "; "))
 out(string.format("m11_spec: %d checks, %d failed\n", checks, failures))
 return failures

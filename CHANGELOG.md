@@ -1,7 +1,9 @@
 # Changelog
 
 ## Unreleased
-- The settings window can be resized: drag its bottom-right corner, right-click the corner for the normal size (NyteCore v0.9.0).
+- The settings window can be resized: drag its bottom-right corner, right-click the corner for the normal size.
+- Color themes: pick one on the new Themes tab of the settings window. It applies to every Nyte addon after a reload.
+- Packaged with NyteCore v0.10.0.
 
 ## 1.2.0 (2026-12-11)
 - The bank shows your empty bag slots next to its bags. Drop a bag on one to add it, or drag an empty bag off.

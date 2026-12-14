@@ -229,7 +229,7 @@ function Bank.DepositReagents(how)
     C_Timer.After(1.5, function() entry.usedAfter = NB.bags and NB.bags:Counts() or 0 end)
   end
   if not ok and how == "button" then
-    print("|cff8a7dffNyte Bags|r: couldn't deposit reagents (" .. tostring(err) .. ").")
+    NB.Print("couldn't deposit reagents (" .. tostring(err) .. ").")
   end
   return ok
 end

@@ -62,8 +62,12 @@ NB.DEFAULTS = DEFAULTS
 
 local GREEN, RED, GRAY, GOLD = "|cff9be070", "|cffff6060", "|cff888888", "|cffffd060"
 
+-- The name in the theme's accent color; NyteCore applies the theme inside
+-- NewDB, so lines printed before that use the default purple.
 local function chat(msg)
-  print("|cff8a7dffNyte Bags|r: " .. msg)
+  local nc = NB.db and NB.NC
+  local name = nc and nc.Color and nc:Color("accent", "Nyte Bags") or "|cff8a7dffNyte Bags|r"
+  print(name .. ": " .. msg)
 end
 NB.Print = chat
 

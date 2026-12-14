@@ -3,7 +3,7 @@ package-as: NyteBags
 externals:
   Libs/NyteCore:
     url: https://github.com/Nyte-fyre/NyteCore.git
-    tag: v0.9.0
+    tag: v0.10.0
 
 ignore:
   - tests
