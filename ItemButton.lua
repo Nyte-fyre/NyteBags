@@ -5,10 +5,12 @@
 --
 -- How a button knows its slot (from Blizzard's ContainerFrameItemButtonMixin):
 --   GetBagID() = self.bagID or self:GetParent():GetID()
---   SetBagID(id) stores it through an attribute ("bagid") on purpose, so an
---   addon setting it doesn't taint item use. We call SetBagID and also
---   parent the button to a per-bag holder frame whose ID is the bag, so the
---   fallback gives the same answer. SetID(slot) holds the slot.
+--   SetBagID(id) stores it through an attribute ("bagid") so an addon setting
+--   it doesn't taint item use, but that fails in combat: buttons first made
+--   in combat got a tainted bagID and every item use was blocked until a
+--   reload (logged 2026-12-15). So we never call it: each button's parent is
+--   a per-bag holder frame whose ID is the bag, and the fallback answers.
+--   SetID(slot) holds the slot.
 --
 -- Buttons are made once per bag:slot and reused (shown, hidden, moved);
 -- a button is never switched to another slot, so a bag/slot can't go stale.
@@ -197,8 +199,9 @@ function IB.Get(bag, slot, holder)
   end
   count = count + 1
   b = CreateFrame("ItemButton", "NyteBagsItem" .. count, holder, TEMPLATE)
-  if b.SetBagID then b:SetBagID(bag) end
   b:SetID(slot)
+  -- only if the parent's ID doesn't answer (never seen; see the top)
+  if b.SetBagID and b:GetBagID() ~= bag then b:SetBagID(bag) end
   b.nyteKey = key
   b.nyteBag = bag
   b.nyteSlot = slot

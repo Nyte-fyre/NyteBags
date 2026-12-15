@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Fixed: if you first opened your bags during combat, using items from them could be blocked until you reloaded.
+
 ## 1.3.0 (2026-12-15)
 - The settings window can be resized: drag its bottom-right corner, right-click the corner for the normal size.
 - Color themes: pick one on the new Themes tab of the settings window. It applies to every Nyte addon after a reload.

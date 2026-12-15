@@ -105,6 +105,19 @@ do
   ns.window.UpdateCooldowns = nil
 end
 
+-- item buttons get their bag from the parent frame; a stored bagID is
+-- tainted when the button is made in combat, which blocks using the item
+do
+  local n, stored, wrong = 0, 0, 0
+  for _, b in pairs(ns.ItemButton.buttons) do
+    n = n + 1
+    if rawget(b, "bagID") ~= nil then stored = stored + 1 end
+    if b:GetBagID() ~= b.nyteBag or b:GetID() ~= b.nyteSlot then wrong = wrong + 1 end
+  end
+  check(n > 0 and stored == 0, "no button stores a bagID (" .. stored .. " of " .. n .. ")")
+  check(wrong == 0, "every button answers its own bag and slot (" .. wrong .. " wrong)")
+end
+
 -- the chat prefix follows NyteCore's color theme
 ns.Print("one")
 check(M.printed[#M.printed] == "|cff8a7dffNyte Bags|r: one", "default theme: purple prefix")
