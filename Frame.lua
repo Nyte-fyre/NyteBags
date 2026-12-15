@@ -855,6 +855,7 @@ function Window:OnShow()
     self:Refresh()
   else
     self:UpdateFooter()
+    self:UpdateCooldowns() -- may have started while closed
   end
   self:UpdateCombat()
   -- quiet when Blizzard's own (hidden) bags just played theirs

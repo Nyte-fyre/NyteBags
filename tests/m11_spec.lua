@@ -100,6 +100,8 @@ do
   ns.window:Hide() M.runTimers() n = 0
   M.fire("BAG_UPDATE_COOLDOWN") M.runTimers()
   check(n == 0, "nothing while closed")
+  ns.window:Show()
+  check(n == 1, "opening shows cooldowns that started while closed (" .. n .. ")")
   ns.window.UpdateCooldowns = nil
 end
 
