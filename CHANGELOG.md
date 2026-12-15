@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-15)
 - The settings window can be resized: drag its bottom-right corner, right-click the corner for the normal size.
 - Color themes: pick one on the new Themes tab of the settings window. It applies to every Nyte addon after a reload.
 - Less work in combat: item cooldowns on open bags are redrawn at most once per frame.
