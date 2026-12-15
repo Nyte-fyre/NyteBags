@@ -87,6 +87,22 @@ ns.Bank.Toggle()
 check(strip() == "6,7", "remembered bank: no empty slots: " .. strip())
 check(not buy.shown, "and no +")
 
+-- cooldown events: one redraw per frame, none while the windows are closed
+do
+  local n, real = 0, ns.window.UpdateCooldowns
+  ns.window.UpdateCooldowns = function(...) n = n + 1 return real(...) end
+  ns.window:Show() ns.bankWindow:Hide() M.runTimers() n = 0
+  for _ = 1, 5 do M.fire("BAG_UPDATE_COOLDOWN") end
+  M.runTimers()
+  check(n == 1, "5 cooldown events in a frame: one redraw (" .. n .. ")")
+  M.fire("BAG_UPDATE_COOLDOWN") M.runTimers()
+  check(n == 2, "the next frame's event redraws again (" .. n .. ")")
+  ns.window:Hide() M.runTimers() n = 0
+  M.fire("BAG_UPDATE_COOLDOWN") M.runTimers()
+  check(n == 0, "nothing while closed")
+  ns.window.UpdateCooldowns = nil
+end
+
 -- the chat prefix follows NyteCore's color theme
 ns.Print("one")
 check(M.printed[#M.printed] == "|cff8a7dffNyte Bags|r: one", "default theme: purple prefix")

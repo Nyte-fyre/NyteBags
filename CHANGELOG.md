@@ -3,6 +3,7 @@
 ## Unreleased
 - The settings window can be resized: drag its bottom-right corner, right-click the corner for the normal size.
 - Color themes: pick one on the new Themes tab of the settings window. It applies to every Nyte addon after a reload.
+- Less work in combat: item cooldowns on open bags are redrawn at most once per frame.
 - Packaged with NyteCore v0.10.0.
 
 ## 1.2.0 (2026-12-11)

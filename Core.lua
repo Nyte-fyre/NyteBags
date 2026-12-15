@@ -700,9 +700,18 @@ end
 handlers.BAG_NEW_ITEMS_UPDATED = function()
   if NB.window then NB.window:UpdateOverlays() end
 end
+-- Fires very often in combat (747 times in one logged session), so several
+-- in one frame redraw the swipes once, on the next frame.
+local cooldownsQueued = false
 handlers.BAG_UPDATE_COOLDOWN = function()
-  if NB.window then NB.window:UpdateCooldowns() end
-  if NB.bankWindow then NB.bankWindow:UpdateCooldowns() end
+  if cooldownsQueued then return end
+  if not ((NB.window and NB.window:IsShown()) or (NB.bankWindow and NB.bankWindow:IsShown())) then return end
+  cooldownsQueued = true
+  C_Timer.After(0, function()
+    cooldownsQueued = false
+    if NB.window then NB.window:UpdateCooldowns() end
+    if NB.bankWindow then NB.bankWindow:UpdateCooldowns() end
+  end)
 end
 handlers.PLAYERBANKSLOTS_CHANGED = function()
   if NB.bank.available then NB.bank:MarkAllDirty() queueFlush() end
