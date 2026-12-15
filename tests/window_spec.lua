@@ -47,7 +47,7 @@ check(IB.Count() == #order and #order == 58, "one button per slot (" .. IB.Count
 local b = IB.buttons["2:4"]
 check(b.template == "ContainerFrameItemButtonTemplate", "Blizzard item button template")
 check(b:GetBagID() == 2 and b:GetID() == 4, "button knows its bag and slot")
-check(b.attrs.bagid == 2, "bag ID set through the attribute (untainted path)")
+check(rawget(b, "bagID") == nil and b.parent:GetID() == 2, "bag ID comes from the parent frame (never stored: taints in combat)")
 check(b.parent:GetID() == 2, "parent holder's ID is the bag (template fallback)")
 check(b.scripts.OnClick == nil, "no click handler of ours on item buttons")
 local glowing = 0
