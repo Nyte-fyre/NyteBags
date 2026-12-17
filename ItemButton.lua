@@ -6,14 +6,18 @@
 -- How a button knows its slot (from Blizzard's ContainerFrameItemButtonMixin):
 --   GetBagID() = self.bagID or self:GetParent():GetID()
 --   SetBagID(id) stores it through an attribute ("bagid") so an addon setting
---   it doesn't taint item use, but that fails in combat: buttons first made
---   in combat got a tainted bagID and every item use was blocked until a
---   reload (logged 2026-12-15). So we never call it: each button's parent is
---   a per-bag holder frame whose ID is the bag, and the fallback answers.
+--   it doesn't taint item use. The parent is a per-bag holder frame whose ID
+--   is the bag too.
 --   SetID(slot) holds the slot.
 --
 -- Buttons are made once per bag:slot and reused (shown, hidden, moved);
 -- a button is never switched to another slot, so a bag/slot can't go stale.
+--
+-- Buttons must be made OUT OF COMBAT. Both logged sessions whose buttons were
+-- first made in combat (2026-12-15 and 12-16) had item use blocked until a
+-- reload, the second one even without a stored bagID. So Window:Prepare makes
+-- them at login, and one that had to be made in combat (nyteCombat) is
+-- replaced when combat ends.
 local _, NB = ...
 local API = NB.API
 local IB = {}
@@ -25,6 +29,7 @@ local buttons = {}   -- key -> button
 local count = 0
 
 IB.buttons = buttons
+IB.combatMade = 0 -- buttons made in combat and not replaced yet
 
 local function NC() return NB.NC end
 
@@ -189,6 +194,17 @@ function IB.UpdateOverlays(b, rec, opts)
   o.new:SetShown(b.nyteNew and true or false)
 end
 
+-- Forgets a button made in combat, so the next Get makes a clean one.
+-- (Frames can't be deleted; the old one stays hidden and unused.)
+function IB.Discard(key)
+  local b = buttons[key]
+  if not (b and b.nyteCombat) then return false end
+  b:Hide()
+  buttons[key] = nil
+  IB.combatMade = IB.combatMade - 1
+  return true
+end
+
 -- The button for bag:slot, created on first use. holder: the per-bag frame.
 function IB.Get(bag, slot, holder)
   local key = bag .. ":" .. slot
@@ -200,8 +216,12 @@ function IB.Get(bag, slot, holder)
   count = count + 1
   b = CreateFrame("ItemButton", "NyteBagsItem" .. count, holder, TEMPLATE)
   b:SetID(slot)
-  -- only if the parent's ID doesn't answer (never seen; see the top)
-  if b.SetBagID and b:GetBagID() ~= bag then b:SetBagID(bag) end
+  if InCombatLockdown and InCombatLockdown() then
+    b.nyteCombat = true -- replaced after combat; the parent's ID names the bag
+    IB.combatMade = IB.combatMade + 1
+  elseif b.SetBagID then
+    b:SetBagID(bag)
+  end
   b.nyteKey = key
   b.nyteBag = bag
   b.nyteSlot = slot

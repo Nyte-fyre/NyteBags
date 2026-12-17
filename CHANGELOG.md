@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Fixed: if you first opened your bags during combat, using items from them could be blocked until you reloaded.
+- Fixed: if you first opened your bags during combat, using items from them could be blocked until you reloaded. The item slots are now made when you log in.
 
 ## 1.3.0 (2026-12-15)
 - The settings window can be resized: drag its bottom-right corner, right-click the corner for the normal size.

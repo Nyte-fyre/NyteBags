@@ -105,17 +105,40 @@ do
   ns.window.UpdateCooldowns = nil
 end
 
--- item buttons get their bag from the parent frame; a stored bagID is
--- tainted when the button is made in combat, which blocks using the item
+-- item buttons made in combat get item use blocked: they are made at login,
+-- and any that had to be made in combat are replaced when it ends
 do
-  local n, stored, wrong = 0, 0, 0
-  for _, b in pairs(ns.ItemButton.buttons) do
-    n = n + 1
-    if rawget(b, "bagID") ~= nil then stored = stored + 1 end
-    if b:GetBagID() ~= b.nyteBag or b:GetID() ~= b.nyteSlot then wrong = wrong + 1 end
+  local IB = ns.ItemButton
+  local function tally()
+    local n, wrong, bad = 0, 0, 0
+    for _, b in pairs(IB.buttons) do
+      n = n + 1
+      if b:GetBagID() ~= b.nyteBag or b:GetID() ~= b.nyteSlot then wrong = wrong + 1 end
+      if b.nyteCombat then bad = bad + 1 end
+    end
+    return n, wrong, bad
   end
-  check(n > 0 and stored == 0, "no button stores a bagID (" .. stored .. " of " .. n .. ")")
-  check(wrong == 0, "every button answers its own bag and slot (" .. wrong .. " wrong)")
+  local n, wrong, bad = tally()
+  check(n > 0 and wrong == 0 and bad == 0, "clean buttons with the right bag and slot")
+  ns.window:Show()
+  local key = ns.bags.order[1]
+  IB.buttons[key]:Hide()
+  IB.buttons[key] = nil -- as if it had never been made
+  M.inCombat = true
+  ns.window:Refresh()
+  local made = IB.buttons[key]
+  check(made.nyteCombat and IB.combatMade == 1 and rawget(made, "bagID") == nil, "made in combat: flagged, no stored bagID")
+  check(made:GetBagID() == made.nyteBag, "made in combat: still knows its bag")
+  ns.window:Prepare(true)
+  check(IB.buttons[key] == made, "nothing replaced during combat")
+  M.inCombat = false
+  M.fire("PLAYER_REGEN_ENABLED")
+  local new = IB.buttons[key]
+  check(new ~= made and not new.nyteCombat and IB.combatMade == 0, "replaced when combat ends")
+  check(not made:IsShown() and new:IsShown(), "new button shown, old one hidden")
+  n, wrong, bad = tally()
+  check(wrong == 0 and bad == 0, "all clean again")
+  ns.window:Hide()
 end
 
 -- the chat prefix follows NyteCore's color theme

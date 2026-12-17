@@ -19,7 +19,7 @@ M.fire("PLAYER_LOGIN")
 local w, IB = ns.window, ns.ItemButton
 check(w and w.frame:GetName() == "NyteBagsFrame", "bag window created")
 check(not w:IsShown(), "window starts closed")
-check(IB.Count() == 0, "no buttons until the window first opens")
+check(IB.Count() == #ns.bags.order and IB.Count() > 0, "buttons are made at login, out of combat (" .. IB.Count() .. ")")
 local inSpecial = false
 for _, n in ipairs(UISpecialFrames) do if n == "NyteBagsFrame" then inSpecial = true end end
 check(inSpecial, "Escape closes the window")
@@ -47,7 +47,7 @@ check(IB.Count() == #order and #order == 58, "one button per slot (" .. IB.Count
 local b = IB.buttons["2:4"]
 check(b.template == "ContainerFrameItemButtonTemplate", "Blizzard item button template")
 check(b:GetBagID() == 2 and b:GetID() == 4, "button knows its bag and slot")
-check(rawget(b, "bagID") == nil and b.parent:GetID() == 2, "bag ID comes from the parent frame (never stored: taints in combat)")
+check(b.attrs.bagid == 2, "bag ID set through Blizzard's attribute path")
 check(b.parent:GetID() == 2, "parent holder's ID is the bag (template fallback)")
 check(b.scripts.OnClick == nil, "no click handler of ours on item buttons")
 local glowing = 0

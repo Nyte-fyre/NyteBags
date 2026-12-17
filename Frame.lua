@@ -697,6 +697,34 @@ local function setEmptyCount(b, n)
   end
 end
 
+-- Out of combat only: replaces buttons that were made in combat and, with
+-- all = true, makes the missing ones ahead of time, so the first opening
+-- doesn't have to make them during a fight (see ItemButton.lua).
+function Window:Prepare(all)
+  if InCombatLockdown and InCombatLockdown() then return end
+  local replaced = false
+  if IB.combatMade > 0 then
+    for key in pairs(self.shownKeys) do
+      if IB.Discard(key) then replaced = true end
+    end
+    for _, key in ipairs(self.model.order) do
+      if IB.Discard(key) then replaced = true end
+    end
+  end
+  if all then
+    for _, key in ipairs(self.model.order) do
+      if not IB.buttons[key] then
+        local bag, slot = splitKey(key)
+        IB.Get(bag, slot, self:Holder(bag)):Hide()
+      end
+    end
+  end
+  if replaced then
+    self.dirty = true
+    if self:IsShown() then self:Refresh() end
+  end
+end
+
 -- Lays out and redraws every slot.
 function Window:Refresh()
   local m, opts = self.model, self:Settings()

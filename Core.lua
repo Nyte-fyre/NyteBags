@@ -170,7 +170,9 @@ local function timed(label, f)
 end
 
 local function scanBags()
-  return timed("bags:full", function() return (NB.bags:ScanAll()) end)
+  local changed = timed("bags:full", function() return (NB.bags:ScanAll()) end)
+  if NB.window then NB.window:Prepare(true) end
+  return changed
 end
 
 -- The main bank tab has slots only while the bank can be read. Without this
@@ -588,6 +590,9 @@ local function checkButtons()
     expected = b.nyteBag,
     slot = b:GetID(),
     buttons = NB.ItemButton.Count(),
+    madeInCombat = NB.ItemButton.combatMade,
+    openedInCombat = inCombat(),
+    t = math.floor(now() - session.t0),
   }
 end
 
@@ -652,6 +657,7 @@ local function clickReport()
     local m = NB.bags:Owns(b.nyteBag) and NB.bags or NB.bank
     local rec = m.slots[b.nyteKey]
     r.slot, r.item, r.itemID = b.nyteKey, rec and rec.link and rec.link:match("%[.-%]"), rec and rec.itemID
+    r.madeInCombat = b.nyteCombat == true
     r.visible = b:IsVisible() and true or false
     r.covered = b.nyteCover and b.nyteCover:IsShown() and true or false
     for _, key in ipairs(CLICK_FIELDS) do note("button." .. key, b, key) end
@@ -754,7 +760,11 @@ handlers.PLAYER_REGEN_DISABLED = function()
   if NB.window then NB.window:UpdateCombat() end
   if NB.bankWindow then NB.bankWindow:UpdateCombat() end
 end
-handlers.PLAYER_REGEN_ENABLED = handlers.PLAYER_REGEN_DISABLED
+handlers.PLAYER_REGEN_ENABLED = function()
+  handlers.PLAYER_REGEN_DISABLED()
+  if NB.window then NB.window:Prepare(true) end
+  if NB.bankWindow then NB.bankWindow:Prepare() end
+end
 handlers[BANK_OPEN] = function() bankOpened("BANKFRAME_OPENED") end
 handlers[BANK_CLOSE] = function() bankClosed() end
 -- Every banker interaction type. In game the banker arrived as 67

@@ -54,7 +54,8 @@ end
 check(ContainerFrame1.parent == ns.Mirror.hiddenParent and ContainerFrameCombinedBags.parent == ns.Mirror.hiddenParent
   and not ns.Mirror.hiddenParent.shown, "Blizzard's bag frames parented to a hidden frame")
 for _, c in ipairs(M.created) do
-  check(c.template == nil, "no item buttons before the window opens (" .. tostring(c.template) .. ")")
+  check(c.template == nil or (c.template == "ContainerFrameItemButtonTemplate" and not c.combat),
+    "login makes only item buttons, out of combat (" .. tostring(c.template) .. ")")
 end
 
 -- Model after login
