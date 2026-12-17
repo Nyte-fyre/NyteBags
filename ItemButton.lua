@@ -229,6 +229,7 @@ function IB.Get(bag, slot, holder)
   -- Runs after Blizzard's own click code (a hook, not a replacement): Alt +
   -- right-click opens the category menu; Blizzard does nothing for it.
   b:HookScript("OnClick", function(btn, mouseButton)
+    if NB.LogClick then NB.LogClick(btn, mouseButton) end
     if NB.Categories then NB.Categories.OnItemClick(btn, mouseButton) end
   end)
   -- Blizzard's OnEnter clears the item's "new" flag; drop our marker too.

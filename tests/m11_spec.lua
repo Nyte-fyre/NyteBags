@@ -141,6 +141,20 @@ do
   ns.window:Hide()
 end
 
+-- the log shows which items were right-clicked and what the game answered
+do
+  ns.window:Show()
+  local b = ns.ItemButton.buttons["0:2"]
+  for _, h in ipairs(b.hooks.OnClick) do h(b, "LeftButton") h(b, "RightButton") end
+  M.fire("UI_ERROR_MESSAGE", 1, "Not ready yet")
+  M.fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "UseContainerItem()")
+  local u = ns.session.uses
+  check(u and #u == 3, "one click, one answer, one block logged (" .. (u and #u or 0) .. ")")
+  check(u and u[1]:find("click 0:2", 1, true) and u[2]:find("Not ready yet", 1, true) and u[3]:find("OtherAddon", 1, true), "click, answer and blamed addon")
+  check(ns.session.blocked == nil, "another addon's block isn't reported as ours")
+  ns.window:Hide()
+end
+
 -- the chat prefix follows NyteCore's color theme
 ns.Print("one")
 check(M.printed[#M.printed] == "|cff8a7dffNyte Bags|r: one", "default theme: purple prefix")

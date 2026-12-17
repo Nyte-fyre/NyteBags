@@ -667,7 +667,30 @@ local function clickReport()
   return r
 end
 
+-- Right-clicks on items and what the game answered (its red error text, or a
+-- blocked action blamed on any addon), kept in the session log. Our hook runs
+-- after Blizzard's click code, so an answer can come just before its click.
+local function logUse(text)
+  if not session then return end
+  session.uses = session.uses or {}
+  if #session.uses >= 60 then table.remove(session.uses, 1) end
+  session.uses[#session.uses + 1] = string.format("t=%.1f %s%s", now() - session.t0, text, inCombat() and " (combat)" or "")
+end
+function NB.LogClick(b, mouseButton)
+  if mouseButton ~= "RightButton" then return end
+  local m = NB.bags:Owns(b.nyteBag) and NB.bags or NB.bank
+  local rec = m.slots[b.nyteKey]
+  if not rec then return end
+  logUse("click " .. b.nyteKey .. " " .. tostring(rec.link and rec.link:match("%[.-%]") or rec.itemID) .. " x" .. tostring(rec.count))
+end
+handlers.UI_ERROR_MESSAGE = function(_, msg)
+  if not (NB.window and NB.window:IsShown()) then return end
+  if type(msg) ~= "string" or API.IsSecret(msg) then return end
+  logUse("game says: " .. msg)
+end
+
 local function onBlocked(event, addon, func)
+  logUse(event .. " " .. tostring(addon) .. " " .. tostring(func))
   if addon ~= addonName or not session then return end
   session.blocked = session.blocked or {}
   if #session.blocked >= 20 then return end
