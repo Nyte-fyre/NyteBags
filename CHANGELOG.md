@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.1 (2026-12-16)
 - Fixed: if you first opened your bags during combat, using items from them could be blocked until you reloaded. The item slots are now made when you log in.
 
 ## 1.3.0 (2026-12-15)
