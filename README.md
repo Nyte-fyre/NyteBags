@@ -11,8 +11,10 @@ One combined bag and bank window in the Nyte look, for WoW: Forever. Part of the
 - Look through your bank from anywhere with the Bank button (as it was on your last visit).
 - Item tooltips show how many each of your characters has, and gear you can't wear gets a red or yellow outline.
 - Leftover quest items are marked so you can clear them out.
+- The bank shows its bag slots: drop bags on them, or buy the next slot with the + button.
 - Deposit all reagents into the bank with one click, or every time the bank opens.
 - Drag either window anywhere (or lock them); positions are saved per profile.
+- Columns, item size, spacing, scale and opacity, set separately for bags and bank, plus color themes shared by the Nyte addons.
 - Settings in the shared Nyte window; profiles, import and export through NyteCore.
 
 ## Commands
@@ -21,7 +23,7 @@ One combined bag and bank window in the Nyte look, for WoW: Forever. Part of the
 - `/nytebags categories` and `/nytebags removecategory Name` manage your own categories
 - Alt + right-click an item to choose its category
 
-## Not in version 1
-Guild bank, other characters' or offline inventory, auction house integration, item counts across characters in tooltips, transmog or collection markers, and the account (warband) bank tabs. The bank window's **Default** button shows Blizzard's bank for anything it doesn't cover, such as buying bank slots or the account bank.
+## Not included
+Guild bank, browsing other characters' bags, auction house integration, transmog or collection markers, and the account (warband) bank tabs. The bank window's **Default** button shows Blizzard's bank for anything it doesn't cover, such as the account bank.
 
 MIT licensed.
